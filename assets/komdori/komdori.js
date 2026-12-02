@@ -114,6 +114,19 @@
     evil: { eye: .72, brow: 5, browTilt: 22, smile: .6, cheeks: .45, tilt: 7, happy: 0, tear: 0 }
   };
 
+  // Фраза «talk»: на языке интерфейса (приложение выставляет <html lang> в applyStaticI18n); нет перевода → русский
+  const TALK_HELLO = {
+    ru: 'Привет! Я Комдори. Могу улыбаться, удивляться и говорить. Давай дружить?',
+    en: 'Hi! I am Komdori. I can smile, look surprised and talk. Shall we be friends?',
+    uz: 'Salom! Men Komdoriman. Jilmaya olaman, hayron qola olaman va gapira olaman. Doʻstlashamizmi?',
+    kk: 'Сәлем! Мен — Комдори. Күле аламын, таңдана аламын және сөйлей аламын. Дос болайық па?'
+  };
+  function talkHello() {
+    let lang = 'ru';
+    try { lang = String(document.documentElement.lang || 'ru').slice(0, 2).toLowerCase(); } catch (_) {}
+    return TALK_HELLO[lang] || TALK_HELLO.ru;
+  }
+
   // Позы рта по звукам: сдержанные — морда мягкая, согласные смыкают губы, пауза возвращает улыбку
   const visemes = {
     REST: { open: 0, width: 23, round: 0, teeth: 0 },
@@ -129,10 +142,10 @@
   };
   function letterPose(letter) {
     if (/[мбпmbp]/i.test(letter)) return 'MBP';
-    if (/[ааяa]/i.test(letter)) return 'A';
+    if (/[аәяa]/i.test(letter)) return 'A';
     if (/[еэиыєіїeyi]/i.test(letter)) return 'E';
-    if (/[оёo]/i.test(letter)) return 'O';
-    if (/[уюuw]/i.test(letter)) return 'U';
+    if (/[оёөo]/i.test(letter)) return 'O';
+    if (/[уюүұuw]/i.test(letter)) return 'U';
     if (/[фвfv]/i.test(letter)) return 'FV';
     if (/[лтднltdn]/i.test(letter)) return 'L';
     if (/[сзцшжщчszhjc]/i.test(letter)) return 'S';
@@ -271,7 +284,7 @@
     _motionOk() { return this.motion && !(this.reduced && this.reduced.matches) && !(document.body && document.body.classList.contains('calm-motion')); }
     perform(name, internal = false) {
       if (!internal) this.cancel();
-      if (name === 'talk') { this.speak('Привет! Я Комдори. Могу улыбаться, удивляться и говорить. Давай дружить?', { rate: .95, preview: true }); this.clip = null; return true; }
+      if (name === 'talk') { this.speak(talkHello(), { rate: .95, preview: true }); this.clip = null; return true; }
       if (!clips[name] || !this._motionOk()) return false;
       this.clip = { name, frames: clips[name], start: performance.now() };
       this.event(name); this.nextIdle = performance.now() + 11000;

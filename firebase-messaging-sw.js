@@ -12,8 +12,9 @@ const CACHE_VERSION = 'madie-v5';
 const SHELL = [
   './',
   './index.html',
-  './app.js',
-  './styles.css',
+  // app.js и styles.css здесь НЕ перечисляем: страница просит их с ?v=…, а запись без версии
+  // никто не читал — каждая новая ученица и каждое обновление этого файла впустую качали
+  // лишние ~1,2 МБ (весь код второй раз). Версионные файлы попадают в кэш при первом запросе.
   './manifest.json',
   './assets/logo.png',
   './assets/logo-app.png',
@@ -79,12 +80,26 @@ self.addEventListener('fetch', e => {
     caches.match(req).then(hit => hit || fetch(req).then(res => {
       if (res && res.ok) {
         const copy = res.clone();
-        caches.open(CACHE_VERSION).then(c => c.put(req, copy));
+        caches.open(CACHE_VERSION).then(c => c.put(req, copy).then(() => {
+          // Пришла новая версия файла — прежние версии того же файла (и запись без версии)
+          // больше никто не запросит. Без уборки каждое обновление сайта оставляло в памяти
+          // телефона ещё одну копию кода (4+ МБ) навсегда.
+          if (versioned) return dropOldVersions(c, url);
+        })).catch(() => {});
       }
       return res;
     }))
   );
 });
+
+function dropOldVersions(cache, url) {
+  return cache.keys().then(keys => Promise.all(keys.map(k => {
+    let u;
+    try { u = new URL(k.url); } catch (_) { return null; }
+    if (u.origin !== url.origin || u.pathname !== url.pathname || u.search === url.search) return null;
+    return cache.delete(k);
+  })));
+}
 
 firebase.initializeApp({
   apiKey:            "AIzaSyBP0lw2WYMj7RQ42qsAlqpg8sE5Hu9k_0c",

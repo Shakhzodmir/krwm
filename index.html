@@ -58,11 +58,11 @@
      вводят анимации из styles.css, поэтому без «мигания»; логотип не трогаем (fanUnfurl). -->
 <style>#intro{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;background:radial-gradient(120% 90% at 50% 35%,#FFFCF8 0%,#FFF4F0 38%,#FBE8EA 78%,#F2D5DA 100%)}#intro>.intro-tagline,#intro>.intro-subline,#intro>.intro-cta{opacity:0}</style>
 
-<link rel="stylesheet" href="styles.css?v=20261119a">
+<link rel="stylesheet" href="styles.css?v=d4a0bcc867">
 
 <!-- Предзагрузка тяжёлого JS: скачивание стартует сразу, параллельно с CSS/шрифтами -->
-<link rel="preload" href="assets/textbook/textbook-data.js?v=20260924b" as="script">
-<link rel="preload" href="app.js?v=20261119a" as="script">
+<link rel="preload" href="assets/textbook/textbook-data.js?v=1078521831" as="script">
+<link rel="preload" href="app.js?v=eb44ecbb15" as="script">
 </head>
 
 <body>
@@ -87,8 +87,8 @@
     <span class="blossom">🌸</span>
     <span class="blossom">🌸</span>
   </div>
-  <div class="intro-subline">С&nbsp;ПЕРВОГО&nbsp;ШАГА&nbsp;К&nbsp;КРАСОТЕ&nbsp;КОРЕИ</div>
-  <div class="intro-cta">TAP TO BEGIN · НАЖМИТЕ, ЧТОБЫ НАЧАТЬ</div>
+  <div class="intro-subline" style="text-align:center; max-width:92%; text-wrap:balance;" data-i18n="s11.introSub">С&nbsp;ПЕРВОГО&nbsp;ШАГА&nbsp;К&nbsp;КРАСОТЕ&nbsp;КОРЕИ</div>
+  <div class="intro-cta" data-i18n="s11.introCta">TAP TO BEGIN · НАЖМИТЕ, ЧТОБЫ НАЧАТЬ</div>
 </div>
 
 <!-- ─────────────── APP SHELL ─────────────── -->
@@ -161,7 +161,7 @@
         <div style="min-width:0; overflow-wrap:anywhere;">
           <div class="display ko" style="font-size: 56px; line-height: .92; color: var(--berry);">안녕!</div>
           <div style="color: var(--coral); font-size: 18px; font-weight: 500; margin-top: 2px;">
-            <span id="greet-word">Привет</span>, <span id="user-name">друг</span> <span style="font-size:14px;">🌸</span>
+            <span id="greet-word">Привет</span>, <span id="user-name" data-i18n-dflt="auth.friend">друг</span> <span style="font-size:14px;">🌸</span>
           </div>
           <div class="page-meta" id="home-date-line">Понедельник, 4 мая</div>
         </div>
@@ -821,7 +821,7 @@
       <div>
         <div class="page-eyebrow" data-i18n="profile.eyebrow">ПРОФИЛЬ</div>
         <div style="display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-top:2px;">
-          <h1 class="display" style="font-size:22px; color:var(--berry); min-width:0;" id="profile-name">Гость</h1>
+          <h1 class="display" style="font-size:22px; color:var(--berry); min-width:0;" id="profile-name" data-i18n-dflt="auth.guest">Гость</h1>
           <span id="profile-admin-badge" class="chip chip-coral" style="display:none; font-size:9px; flex-shrink:0;" data-i18n="ix.adminBadge">🔑 АДМИН</span>
           <span id="profile-sonbae-badge" class="chip chip-gold" style="display:none; font-size:9px; flex-shrink:0;" title="선배" data-i18n-title="sonbae.badge.title">🎓 선배</span>
         </div>
@@ -924,7 +924,7 @@
             <div style="font-size:10px; color:var(--soft); letter-spacing:.15em;" data-i18n="auth.or">ИЛИ</div>
             <div style="flex:1; height:1px; background:var(--line);"></div>
           </div>
-          <button onclick="loginUser('Гостья 🌸')" class="btn btn-ghost btn-block" data-i18n="auth.guestCta">Продолжить как гость</button>
+          <button onclick="loginUser(t('auth.guestF') + ' 🌸')" class="btn btn-ghost btn-block" data-i18n="auth.guestCta">Продолжить как гость</button>
           <div style="font-size:10px; color:var(--hush); text-align:center; margin-top:8px; line-height:1.5;" data-i18n="auth.guestNote">При регистрации весь прогресс гостя (XP, стрик, словарик) переедет в аккаунт автоматически 🌸</div>
         </div>
       </div>
@@ -1133,7 +1133,7 @@
       <div style="display:flex; align-items:center; gap:10px; min-width:0;">
         <button onclick="switchScreen('profile', true)" class="chat-back-btn" aria-label="Назад в профиль" data-i18n-aria="a11y.back"><i class="fa-solid fa-arrow-left"></i></button>
         <div style="min-width:0;">
-          <div class="page-eyebrow">사전 · переводчик</div>
+          <div class="page-eyebrow" data-i18n="s11.eyebrowDict">사전 · переводчик</div>
           <h1 class="display" style="font-size: 22px; color: var(--berry); margin-top: 2px;" data-i18n="profile.dict">Словарь-переводчик</h1>
         </div>
       </div>
@@ -1164,7 +1164,7 @@
       <div style="display:flex; align-items:center; gap:10px; min-width:0;">
         <button onclick="lwBack()" class="chat-back-btn" aria-label="Назад" data-i18n-aria="a11y.back"><i class="fa-solid fa-arrow-left"></i></button>
         <div style="min-width:0;">
-          <div class="page-eyebrow">단어 · из уроков</div>
+          <div class="page-eyebrow" data-i18n="s11.eyebrowLessonWords">단어 · из уроков</div>
           <h1 class="display" style="font-size: 22px; color: var(--berry); margin-top: 2px;" data-i18n="profile.lessonWords">Слова из уроков</h1>
         </div>
       </div>
@@ -1198,8 +1198,8 @@
       <div style="display:flex; align-items:center; gap:10px; min-width:0;">
         <button onclick="textbookBack()" class="chat-back-btn" aria-label="Назад" data-i18n-aria="a11y.back"><i class="fa-solid fa-arrow-left"></i></button>
         <div style="min-width:0;">
-          <div class="page-eyebrow">교과서 · учебник</div>
-          <h1 class="display" style="font-size: 22px; color: var(--berry); margin-top: 2px;">Учебник</h1>
+          <div class="page-eyebrow" data-i18n="s11.eyebrowTextbook">교과서 · учебник</div>
+          <h1 class="display" style="font-size: 22px; color: var(--berry); margin-top: 2px;" data-i18n="profile.textbook">Учебник</h1>
         </div>
       </div>
       <button onclick="openSettingsModal()" class="chat-back-btn" aria-label="Настройки" title="Настройки" data-i18n-aria="set.title" data-i18n-title="set.title" style="flex-shrink:0;"><i class="fa-solid fa-gear"></i></button>
@@ -1339,9 +1339,15 @@
 </script>
 
 <!-- ─────────────── DATA + LOGIC ─────────────── -->
-<script src="assets/textbook/textbook-data.js?v=20260924b"></script>
-<script src="assets/komdori/komdori.js?v=20261119a"></script>
-<script src="app.js?v=20261119a"></script>
+<!-- У каждого файла своя версия = отпечаток его содержимого (ставит docs/perf/version.js перед выкладкой):
+     после обновления браузер перекачивает только те файлы, которые реально изменились. -->
+<script>window.KM_V = {"assets/topik/exams-data.js":"ab71b27afb","assets/i18n/dc-en.js":"550107205e","assets/i18n/dc-uz.js":"2b43693d06","assets/i18n/dc-kk.js":"d4dd663aee"};</script>
+<script src="assets/textbook/textbook-data.js?v=1078521831"></script>
+<script src="assets/komdori/komdori.js?v=e233334a8b"></script>
+<script src="assets/i18n/ui.js?v=946214e524"></script>
+<script src="assets/i18n/ui-kk.js?v=31dd8bd702"></script>
+<script src="assets/data/reference.js?v=a3533af040"></script>
+<script src="app.js?v=eb44ecbb15"></script>
 
 </body>
 </html>

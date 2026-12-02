@@ -6150,7 +6150,7 @@ body.calm-motion .talk-wave i { height: 10px; }
     border: 3px solid var(--duo-coral);
     box-shadow: 0 4px 0 var(--duo-coral-deep);
     background-color: var(--duo-blush);
-    background-image: url('assets/bear1.png');
+    background-image: url('assets/bear1.webp');
     background-size: cover;
     background-position: center top;
     overflow: hidden;
