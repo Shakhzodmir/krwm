@@ -542,7 +542,10 @@
         window.scrollTo(window.scrollX, window.scrollY);   // якорим fixed-элементы заново
         const nav = document.querySelector('.bottomnav');
         if (nav) {
-          nav.style.transform = 'translateX(-50%) translateZ(0)';
+          // Берём текущий transform из CSS: внизу это translateX(-50%), а у панели слева
+          // (телефон лёжа, html.km-land) — none; жёсткий translateX(-50%) сдвигал бы её за край.
+          const base = getComputedStyle(nav).transform;
+          nav.style.transform = (base && base !== 'none' ? base + ' ' : '') + 'translateZ(0)';
           requestAnimationFrame(() => { nav.style.transform = ''; }); // вернуть значение из CSS
         }
       }, 150);
@@ -4977,7 +4980,7 @@
   // Версия сборки: держать ВРУЧНУЮ синхронной с ?v= в index.html при каждом деплое
   // (те же 3 места — stylesheet/preload/script). Используется тихим автообновлением
   // ниже — сама загрузка кода по-прежнему идёт через ?v=.
-  const APP_VERSION = '20261202a';
+  const APP_VERSION = '20261204a';
   // Версия отдельного файла = отпечаток его содержимого из index.html (window.KM_V, ставит
   // docs/perf/version.js). Файл не менялся — адрес тот же, браузер берёт его из кэша, а не
   // перекачивает после каждого обновления сайта. Нет отпечатка — версия сайта, как раньше.
@@ -8397,6 +8400,20 @@
       fab.classList.toggle('show', away > 280);
     }, { passive: true });
     fab.addEventListener('click', () => { body.scrollTo({ top: body.scrollHeight, behavior: 'smooth' }); });
+    // Поворот телефона (стоя ⇄ лёжа, событие km-orient из index.html): пузыри меняют ширину,
+    // и при прежнем scrollTop переписка «уезжает» от последнего сообщения. Если до поворота
+    // она была внизу — после перестройки возвращаем её к низу. Без поворота ничего не делает.
+    let atBottom = true;
+    body.addEventListener('scroll', () => { atBottom = (body.scrollHeight - body.scrollTop - body.clientHeight) < 60; }, { passive: true });
+    const onOrient = () => {
+      if (!body.isConnected) { window.removeEventListener('km-orient', onOrient); return; }
+      if (!atBottom) return;
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (body.isConnected) body.scrollTop = body.scrollHeight; }));
+    };
+    // Один слушатель на открытую переписку: прежний (от закрытого чата) снимаем
+    if (window._kmChatOrientFn) window.removeEventListener('km-orient', window._kmChatOrientFn);
+    window._kmChatOrientFn = onOrient;
+    window.addEventListener('km-orient', onOrient);
     setTimeout(() => inp.focus(), 100);
     attachChatListener(chatId, key);
     markChatRead(key, chatId);
@@ -41060,7 +41077,52 @@
     document.getElementById('jrn-nt-tab-text')?.classList.toggle('auth-tab-active', which === 'text');
     document.getElementById('jrn-nt-tab-draw')?.classList.toggle('auth-tab-active', which === 'draw');
     if (which === 'draw' && _jrnInk && !_jrnInk.inited) jrnInkInit();
+    else if (which === 'draw' && _jrnInk && _jrnInk.inited && _jrnInk.relayoutPending) jrnInkRelayout(); // повернули, пока был открыт «Текст»
   }
+  // Холст кисти подгоняем под новую ширину, рисунок переносим с масштабом. Зовётся только при повороте
+  // телефона (событие km-orient) и при изменении окна лёжа (html.km-land: клавиатура закрылась —
+  // колонка холста лёжа считается от высоты окна). Иначе холст растягивался бы при прежней высоте,
+  // а штрих ложился бы мимо пальца. В портрете и на ПК без поворота не вызывается вовсе.
+  function jrnInkRelayout() {
+    if (!_jrnInk || !_jrnInk.inited || !_jrnInk.cv || !_jrnInk.cv.isConnected) return;
+    const cv = _jrnInk.cv;
+    const w = cv.parentElement.clientWidth;
+    if (!w) { _jrnInk.relayoutPending = true; return; }   // открыта вкладка «Текст» — подгоним при переключении
+    _jrnInk.relayoutPending = false;
+    if (Math.abs(w - _jrnInk.w) < 1) return;
+    const h = Math.round(w * 0.66);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Заметку открыли с готовым рисунком и ещё не рисовали — перерисовываем из оригинала (чётко);
+    // иначе переносим текущий холст с масштабом.
+    const img = (_jrnInk.src && !_jrnInk.dirty && _jrnInk.img && _jrnInk.img.complete && _jrnInk.img.naturalWidth) ? _jrnInk.img : null;
+    let snap = null;
+    if (!img) {
+      try {
+        snap = document.createElement('canvas');
+        snap.width = cv.width; snap.height = cv.height;
+        snap.getContext('2d').drawImage(cv, 0, 0);
+      } catch (_) { snap = null; }
+    }
+    cv.style.height = h + 'px';
+    cv.width = w * dpr; cv.height = h * dpr;           // сбрасывает и масштаб, и стиль линий
+    const x = _jrnInk.ctx;
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    x.lineCap = 'round'; x.lineJoin = 'round';
+    if (img) x.drawImage(img, 0, 0, w, h);
+    else if (snap && snap.width && snap.height) x.drawImage(snap, 0, 0, w, h);
+    _jrnInk.w = w; _jrnInk.h = h;
+  }
+  // Окно WebView после поворота меняет размер чуть позже самого события — подгоняем ещё раз.
+  window.addEventListener('km-orient', () => { jrnInkRelayout(); setTimeout(jrnInkRelayout, 350); });
+  // Лёжа (только html.km-land): клавиатура открылась/закрылась — высота окна, а с ней и ширина холста,
+  // поменялись. Подгоняем, когда размер успокоится.
+  let _jrnInkResizeT = 0;
+  window.addEventListener('resize', () => {
+    if (!document.documentElement.classList.contains('km-land')) return;
+    if (!_jrnInk || !_jrnInk.inited) return;
+    clearTimeout(_jrnInkResizeT);
+    _jrnInkResizeT = setTimeout(jrnInkRelayout, 180);
+  });
   function jrnInkInit() {
     const cv = document.getElementById('jrn-ink');
     if (!cv || !_jrnInk) return;
@@ -41084,7 +41146,9 @@
       // Чернила из Storage: без crossOrigin холст станет «tainted» и toDataURL
       // при пересохранении заметки упадёт (Storage отдаёт CORS: *)
       if (/^https?:/.test(_jrnInk.src)) im.crossOrigin = 'anonymous';
-      im.onload = () => { x.drawImage(im, 0, 0, w, h); };
+      _jrnInk.img = im;
+      // Размер берём на момент загрузки: холст могли подогнать после поворота (без поворота — те же w, h)
+      im.onload = () => { x.drawImage(im, 0, 0, _jrnInk.w || w, _jrnInk.h || h); };
       im.src = _jrnInk.src;
     }
     let drawing = false;
@@ -41108,6 +41172,7 @@
       const [px, py] = pos(e);
       x.beginPath(); x.moveTo(px, py); x.lineTo(px + .01, py + .01); x.stroke();
       if (!_jrnInk.erase) _jrnInk.drawn = true;
+      _jrnInk.dirty = true; // холст поменяли рукой — при подгонке размера переносим его, а не оригинал
     };
     cv.onpointermove = e => {
       if (!drawing) return; e.preventDefault();
@@ -43012,7 +43077,7 @@
     const bank = _cw.bank.map(s => `<button type="button" class="cw-bank-key ko" onclick="cwFill('${s}')">${s}</button>`).join('');
     gameModal(`
       ${gameHeader(t('s8.h.cross') + ' · ' + (CW_LEVELS[_cw.level] ? CW_LEVELS[_cw.level].label : ''), t('s8.cross.tap'), _cwFilledCount(), Object.keys(_cw.sol).length, 'openCrossword()')}
-      <div class="cw-grid" style="grid-template-columns:repeat(${_cw.maxC + 1}, 1fr); max-width:${Math.min(320, (_cw.maxC + 1) * 52)}px;">${grid}</div>
+      <div class="cw-grid" style="grid-template-columns:repeat(${_cw.maxC + 1}, 1fr); max-width:${Math.min(320, (_cw.maxC + 1) * 52)}px; --cw-r:${_cw.maxR + 1}; --cw-c:${_cw.maxC + 1};">${grid}</div>
       <div class="cw-bank">${bank}<button type="button" class="cw-bank-key cw-bank-bs" onclick="cwBackspace()" aria-label="${t('ui.511')}"><i class="fa-solid fa-delete-left"></i></button></div>
       <div class="cw-clues">
         <div class="cw-clues-col"><div class="cw-clues-head">${t('s8.cross.across')}</div>${across}</div>
@@ -44983,6 +45048,19 @@
     writeRound++;
     renderWriting();
   }
+  // Поворот телефона (03.12.2026): размер канваса снимается один раз, в initWriteCanvas (ширина
+  // рамки #write-wrap), а лёжа рамка другого размера. Без пересчёта после поворота картинка
+  // растягивалась, а штрихи пальца сверялись со старым размером — черта «не засчитывалась».
+  // Пересчитываем канвас под новую рамку: номер черты и счёт сохраняются, недорисованный штрих
+  // стирается. Срабатывает только при повороте (km-orient) и при изменении окна лёжа (km-land);
+  // в портрете без поворота ничего не делает.
+  function _writeRefit() {
+    const wrap = document.getElementById('write-wrap');
+    if (!wrap || writeDone || !_writeCtx) return;
+    if (Math.abs(wrap.clientWidth - _writeSize) > 1) initWriteCanvas();
+  }
+  window.addEventListener('km-orient', () => { _writeRefit(); setTimeout(_writeRefit, 350); setTimeout(_writeRefit, 800); });
+  window.addEventListener('resize', () => { if (document.documentElement.classList.contains('km-land')) _writeRefit(); });
 
 
   // ── Урок с ИИ (AI 선생님) — свой прокси-воркер (km-ai), без логина ──

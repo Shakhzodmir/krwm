@@ -3,6 +3,39 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<!-- Поворот экрана (03.12.2026). html.km-land = ТЕЛЕФОН лёжа: короткая сторона экрана < 600px и
+     экран повёрнут горизонтально. Тогда навигация — узкая панель слева, шапка компактная
+     (styles.css, раздел «ГОРИЗОНТАЛЬНЫЙ ТЕЛЕФОН»). Решаем по ЭКРАНУ и его повороту, а не по окну:
+     в приложении клавиатура сжимает WebView, окно с открытой клавиатурой становится «альбомным» —
+     вёрстка при этом прыгать не должна. Планшеты (короткая сторона ≥ 600) лёжа получают ПК-версию
+     через медиазапросы. Стоит до styles.css, чтобы первый кадр уже был в нужной раскладке. -->
+<script>
+(function () {
+  var d = document.documentElement;
+  function land() {
+    try { var o = screen.orientation && screen.orientation.type; if (o) return o.indexOf('landscape') === 0; } catch (e) {}
+    if (typeof window.orientation === 'number') return Math.abs(window.orientation) === 90;
+    return window.innerWidth > window.innerHeight;
+  }
+  // km-orient — устройство повернули (телефон или планшет): холсты рисования подгоняют размер,
+  // переписка остаётся внизу. Событие одно на поворот, даже если класс km-land не менялся (планшет).
+  var was = land();
+  function apply() {
+    var l = land();
+    var s = Math.min(screen.width || 0, screen.height || 0) || Math.min(window.innerWidth, window.innerHeight);
+    var on = l && s > 0 && s < 600;
+    if (on === d.classList.contains('km-land') && l === was) return;
+    was = l;
+    d.classList.toggle('km-land', on);
+    try { window.dispatchEvent(new Event('km-orient')); } catch (e) {}
+  }
+  apply();
+  window.kmLandCheck = apply;
+  window.addEventListener('resize', apply);
+  window.addEventListener('orientationchange', function () { apply(); setTimeout(apply, 300); });
+  try { if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', apply); } catch (e) {}
+})();
+</script>
 <title>Korean with Madie 🌸 — корейский с нуля</title>
 <meta name="description" content="Учи корейский с Мади: уроки хангыля с нуля, 10 мини-игр, K-Pop, личный словарик и реальные экзамены ТОПИК I с разбором на русском.">
 
@@ -58,11 +91,11 @@
      вводят анимации из styles.css, поэтому без «мигания»; логотип не трогаем (fanUnfurl). -->
 <style>#intro{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;background:radial-gradient(120% 90% at 50% 35%,#FFFCF8 0%,#FFF4F0 38%,#FBE8EA 78%,#F2D5DA 100%)}#intro>.intro-tagline,#intro>.intro-subline,#intro>.intro-cta{opacity:0}</style>
 
-<link rel="stylesheet" href="styles.css?v=d4a0bcc867">
+<link rel="stylesheet" href="styles.css?v=8bdde492fa">
 
 <!-- Предзагрузка тяжёлого JS: скачивание стартует сразу, параллельно с CSS/шрифтами -->
 <link rel="preload" href="assets/textbook/textbook-data.js?v=1078521831" as="script">
-<link rel="preload" href="app.js?v=eb44ecbb15" as="script">
+<link rel="preload" href="app.js?v=fa1a49ca81" as="script">
 </head>
 
 <body>
@@ -1347,7 +1380,7 @@
 <script src="assets/i18n/ui.js?v=946214e524"></script>
 <script src="assets/i18n/ui-kk.js?v=31dd8bd702"></script>
 <script src="assets/data/reference.js?v=a3533af040"></script>
-<script src="app.js?v=eb44ecbb15"></script>
+<script src="app.js?v=fa1a49ca81"></script>
 
 </body>
 </html>
