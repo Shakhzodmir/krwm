@@ -91,11 +91,11 @@
      вводят анимации из styles.css, поэтому без «мигания»; логотип не трогаем (fanUnfurl). -->
 <style>#intro{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;background:radial-gradient(120% 90% at 50% 35%,#FFFCF8 0%,#FFF4F0 38%,#FBE8EA 78%,#F2D5DA 100%)}#intro>.intro-tagline,#intro>.intro-subline,#intro>.intro-cta{opacity:0}</style>
 
-<link rel="stylesheet" href="styles.css?v=8bdde492fa">
+<link rel="stylesheet" href="styles.css?v=1731e94c1a">
 
 <!-- Предзагрузка тяжёлого JS: скачивание стартует сразу, параллельно с CSS/шрифтами -->
 <link rel="preload" href="assets/textbook/textbook-data.js?v=1078521831" as="script">
-<link rel="preload" href="app.js?v=fa1a49ca81" as="script">
+<link rel="preload" href="app.js?v=5cca25dbd8" as="script">
 </head>
 
 <body>
@@ -408,69 +408,79 @@
       </div>
     </header>
 
-    <div style="padding: 18px 20px 8px;">
+    <div class="lessons-progress-row" style="padding: 18px 20px 8px;">
       <!-- Текст-заглушка до старта JS: его перезаписывает renderLessonPath живыми числами
            (app.js, t('lessons.count')). Важно, что здесь стоит: краулеры и AI-ассистенты
            JS не выполняют и читают именно эту строку. Раньше тут было «0 из 10 уроков»,
-           и наружу торчало, будто в курсе десять уроков и ни один не пройден. -->
+           и наружу торчало, будто в курсе десять уроков и ни один не пройден.
+           С экрана строка и полоса убраны (07.12.2026, .lessons-progress-row в styles.css):
+           прогресс и так виден в чипе «🌸 N%» в шапке (на телефоне — «✓ N/15» в карточке модуля).
+           В DOM остаются для краулеров. -->
       <div id="module-subheader" style="font-size:11px; color:var(--soft); margin-bottom:7px;">15 уроков в модуле</div>
       <div class="progress"><i id="module-progress-bar" style="width:0%"></i></div>
     </div>
 
-    <!-- Bento-вход в разделы курса (#5c): featured ИИ + крупный ТОПИК (выбор уровня внутри) + половинные карточки + учебник внизу -->
+    <!-- Bento-вход в разделы курса (#5c): featured ИИ + крупный ТОПИК (выбор уровня внутри) + половинные карточки + учебник внизу.
+         07.12.2026 — пастельные плитки с мишкой Комдори целиком и предметами раздела (.lt-art; сцены в assets/komdori/lessons,
+         сборка docs/komdori/tools/iconout.py, макет docs/lessons-mock); корейские плашки (AI ✨, 자습 📚…) владелец попросил убрать.
+         Стили — «Плитки «Уроков» v7» в styles.css. У «Самостоятельного» две сцены: высокая для телефона и широкая для ПК/≤360. -->
     <div class="lessons-bento">
       <button type="button" onclick="openAiTutor()" class="topik-entry be-ai" aria-label="Урок с ИИ" data-i18n-aria="lessons.ai">
-        <span class="topik-entry-badge be-badge">AI ✨</span>
+        <span class="lt-art" aria-hidden="true"><img class="lt-wide" src="assets/komdori/lessons/lesson-ai.webp" width="1314" height="1269" alt="" draggable="false" loading="lazy" decoding="async"></span>
         <span class="topik-entry-text">
-          <span class="topik-entry-title" data-i18n="lessons.ai">Урок с ИИ · AI 선생님</span>
-          <span class="topik-entry-sub" data-i18n="lessons.ai.sub">чат про корейский и Корею · озвучка · мини-карточки</span>
+          <span class="topik-entry-title" data-i18n="lessons.ai">Урок с&nbsp;ИИ&nbsp;· AI 선생님</span>
+          <span class="topik-entry-sub" data-i18n="lessons.ai.sub">чат про корейский и Корею&nbsp;· озвучка&nbsp;· мини-карточки</span>
         </span>
-        <i class="fa-solid fa-chevron-right topik-entry-arrow" aria-hidden="true"></i>
+        <span class="lt-go" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
       </button>
       <button type="button" onclick="openTopik()" class="topik-entry be-topik" aria-label="Подготовка к ТОПИК" data-i18n-aria="home.topik">
-        <span class="topik-entry-badge be-badge">TOPIK</span>
+        <span class="lt-art" aria-hidden="true"><img class="lt-wide" src="assets/komdori/lessons/lesson-topik.webp" width="1657" height="1321" alt="" draggable="false" loading="lazy" decoding="async"></span>
         <span class="topik-entry-text">
-          <span class="topik-entry-title" data-i18n="home.topik">Подготовка к ТОПИК</span>
-          <span class="topik-entry-sub" data-i18n="lessons.topikEntry.sub">한국어능력시험 · выбери TOPIK I или TOPIK II</span>
+          <span class="topik-entry-title" data-i18n="home.topik">Подготовка к&nbsp;ТОПИК</span>
+          <span class="topik-entry-sub" data-i18n="lessons.topikEntry.sub">한국어능력시험&nbsp;· выбери TOPIK I или TOPIK II</span>
         </span>
-        <i class="fa-solid fa-chevron-right topik-entry-arrow" aria-hidden="true"></i>
+        <span class="lt-go" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
       </button>
       <button type="button" onclick="openSelfStudy()" class="topik-entry topik-entry-half be-self" aria-label="Самостоятельное изучение" data-i18n-aria="lessons.self">
-        <span class="topik-entry-badge be-badge">자습 📚</span>
+        <span class="lt-art" aria-hidden="true"><img class="lt-tall" src="assets/komdori/lessons/lesson-self-tall.webp" width="1182" height="1602" alt="" draggable="false" loading="lazy" decoding="async"><img class="lt-wide" src="assets/komdori/lessons/lesson-self.webp" width="1662" height="1250" alt="" draggable="false" loading="lazy" decoding="async"></span>
         <span class="topik-entry-text">
           <span class="topik-entry-title" data-i18n="lessons.self">Самостоятельное изучение</span>
-          <span class="topik-entry-sub" data-i18n="lessons.self.sub">лексика · идиомы · произношение · фразы · числа</span>
+          <span class="topik-entry-sub" data-i18n="lessons.self.sub">лексика&nbsp;· идиомы&nbsp;· произношение&nbsp;· фразы&nbsp;· числа</span>
         </span>
+        <span class="lt-cta" aria-hidden="true"><span class="lt-cta-dot"><i class="fa-solid fa-arrow-right"></i></span><span data-i18n="lessons.self.cta">Начать обучение</span></span>
+        <span class="lt-go" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
       </button>
       <button type="button" onclick="openTopikDeep()" class="topik-entry topik-entry-half be-deep" aria-label="Подготовка к ТОПИК углублённый" data-i18n-aria="lessons.deep">
-        <span class="topik-entry-badge be-badge">심화 🎯</span>
+        <span class="lt-art" aria-hidden="true"><img class="lt-wide" src="assets/komdori/lessons/lesson-deep.webp" width="1664" height="1244" alt="" draggable="false" loading="lazy" decoding="async"></span>
         <span class="topik-entry-text">
-          <span class="topik-entry-title" data-i18n="lessons.deep">Подготовка к ТОПИК · углублённый</span>
-          <span class="topik-entry-sub" data-i18n="lessons.deep.sub">разбор по типам · 읽기 · уровни 3~6급 · стратегия и грамматика</span>
+          <span class="topik-entry-title" data-i18n="lessons.deep">Подготовка к&nbsp;ТОПИК&nbsp;· углублённый</span>
+          <span class="topik-entry-sub" data-i18n="lessons.deep.sub">разбор по типам&nbsp;· 읽기&nbsp;· уровни 3~6급&nbsp;· стратегия и грамматика</span>
         </span>
+        <span class="lt-go" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
       </button>
       <button type="button" onclick="openReading()" class="topik-entry topik-entry-half be-reading" aria-label="Чтение и говорение" data-i18n-aria="lessons.reading">
-        <span class="topik-entry-badge be-badge">독해 📖</span>
+        <span class="lt-art" aria-hidden="true"><img class="lt-wide" src="assets/komdori/lessons/lesson-reading.webp" width="1582" height="1355" alt="" draggable="false" loading="lazy" decoding="async"></span>
         <span class="topik-entry-text">
-          <span class="topik-entry-title" data-i18n="lessons.reading">Чтение · 말하기</span>
-          <span class="topik-entry-sub" data-i18n="lessons.reading.sub">тексты KO-RU · разбор слов · читать вслух за диктором</span>
+          <span class="topik-entry-title" data-i18n="lessons.reading">Чтение&nbsp;· 말하기</span>
+          <span class="topik-entry-sub" data-i18n="lessons.reading.sub">тексты KO-RU&nbsp;· разбор слов&nbsp;· читать вслух за диктором</span>
         </span>
+        <span class="lt-go" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
       </button>
       <button type="button" id="lessons-write-entry" onclick="openWritingPractice()" class="topik-entry be-write" aria-label="Письмо RU→KO" data-i18n-aria="lessons.write">
-        <span class="topik-entry-badge be-badge">쓰기 ✍️</span>
+        <span class="lt-art" aria-hidden="true"><img class="lt-wide" src="assets/komdori/lessons/lesson-write.webp" width="1476" height="1272" alt="" draggable="false" loading="lazy" decoding="async"></span>
         <span class="topik-entry-text">
           <span class="topik-entry-title" data-i18n="lessons.write">Письмо RU→KO</span>
-          <span class="topik-entry-sub" data-i18n="lessons.write.sub">переведи · опиши · ответь — с ИИ-проверкой или Мади</span>
+          <span class="topik-entry-sub" data-i18n="lessons.write.sub">переведи&nbsp;· опиши&nbsp;· ответь&nbsp;— с ИИ-проверкой или Мади</span>
         </span>
-        <i class="fa-solid fa-chevron-right topik-entry-arrow" aria-hidden="true"></i>
+        <span class="lt-go" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
       </button>
       <button type="button" onclick="openTextbook()" class="topik-entry be-book" aria-label="Учебник — корейский с нуля" data-i18n-aria="lessons.book">
-        <span class="topik-entry-badge be-badge">교과서 📖</span>
+        <span class="lt-art" aria-hidden="true"><img class="lt-wide" src="assets/komdori/lessons/lesson-book.webp" width="1852" height="1444" alt="" draggable="false" loading="lazy" decoding="async"></span>
         <span class="topik-entry-text">
-          <span class="topik-entry-title" data-i18n="lessons.book">Учебник · корейский с нуля</span>
-          <span class="topik-entry-sub" data-i18n="lessons.book.sub">буквы · падчим · правописание · упражнения 🌸</span>
+          <span class="topik-entry-title" data-i18n="lessons.book">Учебник&nbsp;· корейский с&nbsp;нуля</span>
+          <span class="topik-entry-sub" data-i18n="lessons.book.sub">буквы&nbsp;· падчим&nbsp;· правописание&nbsp;· упражнения 🌸</span>
         </span>
-        <i class="fa-solid fa-chevron-right topik-entry-arrow" aria-hidden="true"></i>
+        <span class="lt-go" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
       </button>
     </div>
 
@@ -614,17 +624,35 @@
       </div>
     </header>
 
-    <div style="padding: 20px;">
-      <!-- Разговор с Комдори — голосовая практика, первой строкой «Игр» (20.10.2026). talkOpen() по флагу беты (appConfig/talk) открывает новый разговор или старый звонок -->
-      <div onclick="talkOpen()" class="topik-exam-card" style="margin-bottom:16px; cursor:pointer; position:relative;">
-        <span class="topik-exam-ico">📞</span>
-        <div class="topik-exam-tx">
-          <div class="topik-exam-t"><span data-i18n="kd.entry.t">Разговор с Комдори</span><span class="km-new" id="km-talk-new" data-until="2026-10-28" data-i18n="new.chip">NEW</span></div>
-          <div class="topik-exam-s" data-i18n="kd.entry.s">Говори голосом по-корейски — Комдори ответит 🐻</div>
+    <div style="padding: 20px;" class="games-body">
+      <!-- Экран «Игры» v3 (08.12.2026): бенто — плитки и строки разного размера. Цвет раздела — класс gc-* на карточке
+           (в «Избранном» карточка уносит его с собой). Размер: без класса — плитка, gs-w — широкая, gs-wm — широкая только
+           на телефоне, gs-wd — только на ПК, gs-full — во всю строку; gs-hot — яркая заливка цветом раздела.
+           Порядок карточек в разделе подобран так, чтобы строки сетки (2 колонки телефон / 3 ПК) заполнялись без дыр.
+           Стили — «Экран «Игры» v3» в styles.css. Порядок разделов: Новинки → источник слов → Избранное → Популярные (по статистике) →
+           остальные по популярности. Каждая игра — ровно одна карточка (data-game-key уникален: на нём держатся ⭐ и рекорды). -->
+      <!-- ✨ Новинки — сверху (просьба владельца 08.12.2026): «Разговор с Комдори» и TOPIK-тренажёры.
+           Игра «Разговор» (말하기) — в самом низу, раздел «Пробная версия»: пока слабая (владелец, 08.12.2026). -->
+      <div class="section-head"><div class="left"><div class="rule"></div><span class="title"><span data-i18n="games.sec.new">Новинки</span> <span style="color:var(--gold); margin-left:6px;">✨</span></span></div><span class="meta" data-i18n="games.sec.new.m">только что добавили</span></div>
+      <div class="games-hero">
+        <!-- talkOpen() по флагу беты (appConfig/talk) открывает новый разговор или старый звонок -->
+        <div onclick="talkOpen()" class="gh-card gh-talk">
+          <img class="gh-art" src="assets/bear2.webp" width="428" height="600" alt="" draggable="false" loading="lazy" decoding="async">
+          <div class="gh-tx">
+            <div class="gh-t"><span data-i18n="kd.entry.t">Разговор с Комдори</span><span class="km-new" id="km-talk-new" data-until="2026-10-28" data-i18n="new.chip">NEW</span></div>
+            <div class="gh-s" data-i18n="kd.entry.s">Говори голосом по-корейски — Комдори ответит 🐻</div>
+          </div>
+          <span class="gh-go" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
         </div>
-        <i class="fa-solid fa-chevron-right topik-exam-arrow"></i>
+        <div onclick="openTopikPracticeFromGames()" class="gh-card gh-topik">
+          <span class="gh-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/><path d="M12 12l7.5-7.5"/><path d="M16.5 4h3.5v3.5"/></svg></span>
+          <div class="gh-tx">
+            <div class="gh-t"><span data-i18n="games.topikLink.t">TOPIK-тренажёры</span><span class="gcv-flag" data-i18n="games.flag.new">Новинка</span></div>
+            <div class="gh-s" data-i18n="games.topikLink.s">Связки · Порядок · колоды слов · дриллы</div>
+          </div>
+          <span class="gh-go" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
+        </div>
       </div>
-
       <!-- Источник слов для игр: уроки или сохранённый словарик -->
       <div style="margin-bottom:16px;">
         <div style="display:flex; gap:6px; flex-wrap:wrap;" role="tablist">
@@ -640,206 +668,146 @@
         <div class="games-grid" id="games-fav-grid"></div>
       </div>
 
-      <!-- ✨ Новинки — «Новинкой» помечаем только самое свежее (сейчас: TOPIK-тренажёры) -->
-      <div class="section-head"><div class="left"><div class="rule"></div><span class="title"><span data-i18n="games.sec.new">Новинки</span> <span style="color:var(--gold); margin-left:6px;">✨</span></span></div><span class="meta" data-i18n="games.sec.new.m">только что добавили</span></div>
-      <div onclick="openTopikPracticeFromGames()" class="topik-exam-card" style="margin-top:8px; cursor:pointer; position:relative;">
-        <span class="gcv-flag" data-i18n="games.flag.new">Новинка</span>
-        <span class="topik-exam-ico">🎯</span>
-        <div class="topik-exam-tx">
-          <div class="topik-exam-t" data-i18n="games.topikLink.t">TOPIK-тренажёры</div>
-          <div class="topik-exam-s" data-i18n="games.topikLink.s">Связки · Порядок · колоды слов · дриллы</div>
-        </div>
-        <i class="fa-solid fa-chevron-right topik-exam-arrow"></i>
-      </div>
-
-      <!-- Слова · 단어 — самые играемые, поэтому сразу после новинок -->
-      <div class="section-head" style="margin-top:8px;"><div class="left"><div class="rule"></div><span class="title"><span data-i18n="games.sec.words">Слова</span> <span class="ko" style="color:var(--coral); font-weight:500; margin-left:6px;">단어</span></span></div><span class="meta" data-i18n="games.sec.words.m">3 игры</span></div>
+      <!-- 🔥 Популярные — по статистике партий (дашборд, 08.12.2026): K-Pop 10154 · Пиши буквы 6555 · Подбери картинку 4006 ·
+           Быстрый перевод 3370 · На слух 3061 · Карточки 2998. Порядок раскладки: 2 колонки — F | W | T T | T T, 3 колонки — F | T T T | T W. -->
+      <div class="section-head"><div class="left"><div class="rule"></div><span class="title"><span data-i18n="games.sec.top">Популярные</span> <span style="margin-left:6px;">🔥</span></span></div><span class="meta" data-i18n="games.sec.top.m">чаще всего играют</span></div>
       <div class="games-grid">
-        <div onclick="startFlashcards()" class="game-card-v2 gcv-wide" data-game-key="flashcards">
-          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="13" height="13" rx="2.5"/><path d="M8 8V6a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M6.5 14.5h6M6.5 18h4"/></svg></div></div>
-          <div class="gcv-title" data-i18n="games.c.cards">Карточки слов</div>
-          <div class="gcv-ko ko">단어 카드</div>
-          <div class="gcv-sub" data-i18n="games.c.cards.sub">SRS-повторение</div>
-          <div class="gcv-foot">
-            <span class="gcv-best" data-i18n="games.c.cards.best">SRS · по интервалам</span>
-            <span class="gcv-xp">+8 XP</span>
+        <div onclick="startKpop()" class="game-card-v2 gc-music gs-full gs-hot" data-game-key="kpop">
+          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div></div>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title">K-Pop Fill</span><span class="gcv-ko ko">노래 가사 채우기</span></div>
+            <div class="gcv-line"><span class="gcv-sub">BTS · Stray Kids · IU · NewJeans · aespa</span><span class="gcv-foot"><span class="gcv-plan" data-plan="master" hidden></span><span class="best-score gcv-best is-none">Ещё не играли</span><span class="gcv-xp">+15 XP</span></span></div>
           </div>
         </div>
-        <div onclick="startMatch()" class="game-card-v2" data-game-key="match">
-          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.7"/><path d="m21 14.5-4.5-4.5L6.5 20"/></svg></div></div>
-          <div class="gcv-title" data-i18n="games.c.match">Подбери картинку</div>
-          <div class="gcv-ko ko">그림 맞추기</div>
-          <div class="gcv-sub" data-i18n="games.c.match.sub">5 раундов · Лёгкая</div>
-          <div class="gcv-foot">
-            <span class="best-score gcv-best">Ещё не играли</span>
-            <span class="gcv-xp">+8 XP</span>
-          </div>
-        </div>
-        <div onclick="startMemory()" class="game-card-v2" data-game-key="memory">
-          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg></div></div>
-          <div class="gcv-title" data-i18n="games.c.memory">Память</div>
-          <div class="gcv-ko ko">짝 맞추기</div>
-          <div class="gcv-sub" data-i18n="games.c.memory.sub">8 пар · 4×4 · слово ↔ перевод</div>
-          <div class="gcv-foot">
-            <span class="best-score gcv-best">Ещё не играли</span>
-            <span class="gcv-xp">+5 XP</span>
-          </div>
-        </div>
-        <div onclick="startListen()" class="game-card-v2 gcv-wide" data-game-key="listen">
-          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14v-3a9 9 0 0 1 18 0v3"/><path d="M21 16.5a2.5 2.5 0 0 1-2.5 2.5H17v-7h1.5A2.5 2.5 0 0 1 21 14.5z"/><path d="M3 16.5A2.5 2.5 0 0 0 5.5 19H7v-7H5.5A2.5 2.5 0 0 0 3 14.5z"/></svg></div></div>
-          <div class="gcv-title" data-i18n="games.c.listen">На слух</div>
-          <div class="gcv-ko ko">듣기</div>
-          <div class="gcv-sub" data-i18n="games.c.listen.sub">5 слов · Аудио</div>
-          <div class="gcv-foot">
-            <span class="best-score gcv-best">Ещё не играли</span>
-            <span class="gcv-xp">+10 XP</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Перевод & грамматика · 번역 + 문법 -->
-      <div class="section-head" style="margin-top:8px;"><div class="left"><div class="rule"></div><span class="title"><span data-i18n="games.sec.tr">Перевод и грамматика</span> <span class="ko" style="color:var(--coral); font-weight:500; margin-left:6px;">번역 · 문법</span></span></div><span class="meta" data-i18n="games.sec.tr.m">5 игр</span></div>
-      <div class="games-grid">
-        <div onclick="startParticles()" class="game-card-v2 gcv-wide gcv-accent" data-game-key="particles">
-          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></div></div>
-          <div class="gcv-title" data-i18n="games.c.part">Частицы</div>
-          <div class="gcv-ko ko">조사</div>
-          <div class="gcv-sub" data-i18n="games.c.part.sub">Выбери 은/는 · 이/가 · 을/를 · 에/에서</div>
-          <div class="gcv-foot">
-            <span class="best-score gcv-best">Ещё не играли</span>
-            <span class="gcv-xp">+6 XP</span>
-          </div>
-        </div>
-        <div onclick="startTranslate()" class="game-card-v2 gcv-wide" data-game-key="translate">
-          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7"/><path d="M7.5 4c0 4.5-2 7.5-4.5 9.5"/><path d="M5 9c.6 1.7 2.2 3.7 4.5 4.8"/><path d="m12.5 20 4-9 4 9"/><path d="M14 17h5"/></svg></div></div>
-          <div class="gcv-title" data-i18n="games.c.tr">Быстрый перевод</div>
-          <div class="gcv-ko ko">빠른 번역</div>
-          <div class="gcv-sub" data-i18n="games.c.tr.sub">RU → KO · 6 раундов</div>
-          <div class="gcv-foot">
-            <span class="best-score gcv-best">Ещё не играли</span>
-            <span class="gcv-xp">+10 XP</span>
-          </div>
-        </div>
-        <div onclick="startBuild()" class="game-card-v2" data-game-key="build">
-          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="8.5" y="13.5" width="7" height="7" rx="1.8"/></svg></div></div>
-          <div class="gcv-title" data-i18n="games.c.build">Собери слово</div>
-          <div class="gcv-ko ko">단어 만들기</div>
-          <div class="gcv-sub" data-i18n="games.c.build.sub">5 слов · Средняя</div>
-          <div class="gcv-foot">
-            <span class="best-score gcv-best">Ещё не играли</span>
-            <span class="gcv-xp">+12 XP</span>
-          </div>
-        </div>
-        <div onclick="startNumbers()" class="game-card-v2" data-game-key="numbers">
-          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16"/><path d="M4 15h16"/><path d="M10 3 8 21"/><path d="M16 3l-2 18"/></svg></div></div>
-          <div class="gcv-title" data-i18n="games.c.num">Числа</div>
-          <div class="gcv-ko ko">숫자</div>
-          <div class="gcv-sub" data-i18n="games.c.num.sub">Sino + Native · 6 раундов</div>
-          <div class="gcv-foot">
-            <span class="best-score gcv-best">Ещё не играли</span>
-            <span class="gcv-xp">+8 XP</span>
-          </div>
-        </div>
-        <div onclick="startSentence()" class="game-card-v2 gcv-wide" data-game-key="sentence">
-          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12"/><path d="M9 12h12"/><path d="M9 18h12"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/></svg></div></div>
-          <div class="gcv-title" data-i18n="games.c.sent">Собери фразу</div>
-          <div class="gcv-ko ko">문장 만들기</div>
-          <div class="gcv-sub" data-i18n="games.c.sent.sub">4 фразы · перетащи в порядке</div>
-          <div class="gcv-foot">
-            <span class="best-score gcv-best">Ещё не играли</span>
-            <span class="gcv-xp">+20 XP</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Речь · 말하기 -->
-      <div class="section-head" style="margin-top:8px;"><div class="left"><div class="rule"></div><span class="title"><span data-i18n="games.sec.speak">Речь</span> <span class="ko" style="color:var(--coral); font-weight:500; margin-left:6px;">말하기</span></span></div><span class="meta" data-i18n="games.sec.speak.m">разговорная практика</span></div>
-      <div class="games-grid">
-        <div onclick="openSpeak()" class="game-card-v2 gcv-wide gcv-accent" data-game-key="speak">
-          <span class="gcv-flag" data-i18n="games.flag.new">Новинка</span>
-          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3.5"/><path d="M8.5 21.5h7"/></svg></div></div>
-          <div class="gcv-title" data-i18n="games.c.speak">Разговор</div>
-          <div class="gcv-ko ko">말하기</div>
-          <div class="gcv-sub" data-i18n="games.c.speak.sub">Диалоги из уроков · говори в микрофон</div>
-          <div class="gcv-foot">
-            <span class="best-score gcv-best">Ещё не играли</span>
-            <span class="gcv-xp">+8 XP</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Хангыль · 한글 -->
-      <div class="section-head" style="margin-top:8px;"><div class="left"><div class="rule"></div><span class="title"><span data-i18n="games.sec.hangul">Хангыль</span> <span class="ko" style="color:var(--coral); font-weight:500; margin-left:6px;">한글</span></span></div><span class="meta" data-i18n="games.sec.hangul.m">основа</span></div>
-      <div class="games-grid">
-        <div onclick="switchScreen('hangul')" class="game-card-v2 gcv-wide" data-game-key="hangullab">
-          <div class="gcv-icon"><div class="gcv-emoji-icon ko">가</div></div>
-          <div class="gcv-title">한글 Lab</div>
-          <div class="gcv-ko ko">한글 조합</div>
-          <div class="gcv-sub" data-i18n="games.c.lab.sub">Конструктор слогов</div>
-          <div class="gcv-foot">
-            <span class="gcv-best" data-i18n="games.c.lab.best">Собери · послушай</span>
-            <span class="gcv-xp">🧩</span>
-          </div>
-        </div>
-        <div onclick="startWriting()" class="game-card-v2 gcv-accent" data-game-key="writing">
+        <div onclick="startWriting()" class="game-card-v2 gc-hangul gs-wm gs-hot" data-game-key="writing">
           <span class="gcv-flag" data-i18n="games.flag.rec">Рекомендуем</span>
           <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/></svg></div></div>
-          <div class="gcv-title" data-i18n="games.c.write">Пиши буквы</div>
-          <div class="gcv-ko ko">따라쓰기</div>
-          <div class="gcv-sub" data-i18n="games.c.write.sub">6 букв · обведи пальцем</div>
-          <div class="gcv-foot">
-            <span class="best-score gcv-best">Ещё не играли</span>
-            <span class="gcv-xp">+8 XP</span>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title" data-i18n="games.c.write">Пиши буквы</span><span class="gcv-ko ko">따라쓰기</span></div>
+            <div class="gcv-line"><span class="gcv-sub" data-i18n="games.c.write.sub">6 букв · обведи пальцем</span><span class="gcv-foot"><span class="best-score gcv-best is-none">Ещё не играли</span><span class="gcv-xp">+8 XP</span></span></div>
           </div>
         </div>
-        <div onclick="startDictation()" class="game-card-v2" data-game-key="dictation">
-          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/><path d="M4 8.5h4M4 5h6"/></svg></div></div>
-          <div class="gcv-title" data-i18n="games.c.dict">Слушай и пиши</div>
-          <div class="gcv-ko ko">받아쓰기</div>
-          <div class="gcv-sub" data-i18n="games.c.dict.sub">6 слогов · Аудио</div>
-          <div class="gcv-foot">
-            <span class="best-score gcv-best">Ещё не играли</span>
-            <span class="gcv-xp">+8 XP</span>
+        <div onclick="startMatch()" class="game-card-v2 gc-words" data-game-key="match">
+          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.7"/><path d="m21 14.5-4.5-4.5L6.5 20"/></svg></div></div>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title" data-i18n="games.c.match">Подбери картинку</span><span class="gcv-ko ko">그림 맞추기</span></div>
+            <div class="gcv-line"><span class="gcv-sub" data-i18n="games.c.match.sub">5 раундов · Лёгкая</span><span class="gcv-foot"><span class="best-score gcv-best is-none">Ещё не играли</span><span class="gcv-xp">+8 XP</span></span></div>
+          </div>
+        </div>
+        <div onclick="startTranslate()" class="game-card-v2 gc-grammar" data-game-key="translate">
+          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7"/><path d="M7.5 4c0 4.5-2 7.5-4.5 9.5"/><path d="M5 9c.6 1.7 2.2 3.7 4.5 4.8"/><path d="m12.5 20 4-9 4 9"/><path d="M14 17h5"/></svg></div></div>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title" data-i18n="games.c.tr">Быстрый перевод</span><span class="gcv-ko ko">빠른 번역</span></div>
+            <div class="gcv-line"><span class="gcv-sub" data-i18n="games.c.tr.sub">RU → KO · 6 раундов</span><span class="gcv-foot"><span class="best-score gcv-best is-none">Ещё не играли</span><span class="gcv-xp">+10 XP</span></span></div>
+          </div>
+        </div>
+        <div onclick="startListen()" class="game-card-v2 gc-words" data-game-key="listen">
+          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14v-3a9 9 0 0 1 18 0v3"/><path d="M21 16.5a2.5 2.5 0 0 1-2.5 2.5H17v-7h1.5A2.5 2.5 0 0 1 21 14.5z"/><path d="M3 16.5A2.5 2.5 0 0 0 5.5 19H7v-7H5.5A2.5 2.5 0 0 0 3 14.5z"/></svg></div></div>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title" data-i18n="games.c.listen">На слух</span><span class="gcv-ko ko">듣기</span></div>
+            <div class="gcv-line"><span class="gcv-sub" data-i18n="games.c.listen.sub">5 слов · Аудио</span><span class="gcv-foot"><span class="best-score gcv-best is-none">Ещё не играли</span><span class="gcv-xp">+10 XP</span></span></div>
+          </div>
+        </div>
+        <div onclick="startFlashcards()" class="game-card-v2 gc-words gs-wd" data-game-key="flashcards">
+          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="13" height="13" rx="2.5"/><path d="M8 8V6a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M6.5 14.5h6M6.5 18h4"/></svg></div></div>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title" data-i18n="games.c.cards">Карточки слов</span><span class="gcv-ko ko">단어 카드</span></div>
+            <div class="gcv-line"><span class="gcv-sub" data-i18n="games.c.cards.sub">SRS-повторение</span><span class="gcv-foot"><span class="gcv-xp">+8 XP</span></span></div>
           </div>
         </div>
       </div>
 
-      <!-- Кроссворд · 크로스워드 -->
-      <div class="section-head" style="margin-top:8px;"><div class="left"><div class="rule"></div><span class="title"><span data-i18n="games.sec.cross">Кроссворд</span> <span class="ko" style="color:var(--coral); font-weight:500; margin-left:6px;">크로스워드</span></span></div><span class="meta" data-i18n="games.sec.cross.m">головоломки</span></div>
+      <!-- Слова и грамматика · 단어 · 문법 (по популярности: Память 1788 · Частицы 1342 · Собери слово 1279 · Числа 1157 · Собери фразу 665;
+           «Частицы» первой — яркая широкая: 2 колонки W | T T | T T, 3 колонки W T | T T T) -->
+      <div class="section-head"><div class="left"><div class="rule"></div><span class="title"><span data-i18n="games.sec.wg">Слова и грамматика</span> <span class="ko" style="color:var(--coral); font-weight:500; margin-left:6px;">단어 · 문법</span></span></div><span class="meta" data-i18n="games.sec.wg.m">5 игр</span></div>
       <div class="games-grid">
-        <div onclick="openWordSearch()" class="game-card-v2" data-game-key="wordsearch">
-          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.7-4.7"/></svg></div></div>
-          <div class="gcv-title" data-i18n="games.c.search">Поиск слов</div>
-          <div class="gcv-ko ko">단어 찾기</div>
-          <div class="gcv-sub" data-i18n="games.c.search.sub">Найди слова в сетке · 3 уровня</div>
-          <div class="gcv-foot">
-            <span class="gcv-best" data-i18n="games.c.levels3">Лёгкий · Средний · Сложный</span>
-            <span class="gcv-xp">+25 XP</span>
+        <div onclick="startParticles()" class="game-card-v2 gc-grammar gs-w gs-hot" data-game-key="particles">
+          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></div></div>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title" data-i18n="games.c.part">Частицы</span><span class="gcv-ko ko">조사</span></div>
+            <div class="gcv-line"><span class="gcv-sub" data-i18n="games.c.part.sub">Выбери 은/는 · 이/가 · 을/를 · 에/에서</span><span class="gcv-foot"><span class="best-score gcv-best is-none">Ещё не играли</span><span class="gcv-xp">+6 XP</span></span></div>
           </div>
         </div>
-        <div onclick="openCrossword()" class="game-card-v2" data-game-key="crosswordpick">
-          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></div></div>
-          <div class="gcv-title" data-i18n="games.c.cross">Кроссворд</div>
-          <div class="gcv-ko ko">크로스워드</div>
-          <div class="gcv-sub" data-i18n="games.c.cross.sub">Собери слова по подсказкам · 3 уровня</div>
-          <div class="gcv-foot">
-            <span class="gcv-best" data-i18n="games.c.cross.best">Слова из уроков · каждый раз новые</span>
-            <span class="gcv-xp">+25 XP</span>
+        <div onclick="startMemory()" class="game-card-v2 gc-words" data-game-key="memory">
+          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg></div></div>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title" data-i18n="games.c.memory">Память</span><span class="gcv-ko ko">짝 맞추기</span></div>
+            <div class="gcv-line"><span class="gcv-sub" data-i18n="games.c.memory.sub">8 пар · 4×4 · слово ↔ перевод</span><span class="gcv-foot"><span class="best-score gcv-best is-none">Ещё не играли</span><span class="gcv-xp">+5 XP</span></span></div>
+          </div>
+        </div>
+        <div onclick="startBuild()" class="game-card-v2 gc-grammar" data-game-key="build">
+          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="8.5" y="13.5" width="7" height="7" rx="1.8"/></svg></div></div>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title" data-i18n="games.c.build">Собери слово</span><span class="gcv-ko ko">단어 만들기</span></div>
+            <div class="gcv-line"><span class="gcv-sub" data-i18n="games.c.build.sub">5 слов · Средняя</span><span class="gcv-foot"><span class="best-score gcv-best is-none">Ещё не играли</span><span class="gcv-xp">+12 XP</span></span></div>
+          </div>
+        </div>
+        <div onclick="startNumbers()" class="game-card-v2 gc-grammar" data-game-key="numbers">
+          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16"/><path d="M4 15h16"/><path d="M10 3 8 21"/><path d="M16 3l-2 18"/></svg></div></div>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title" data-i18n="games.c.num">Числа</span><span class="gcv-ko ko">숫자</span></div>
+            <div class="gcv-line"><span class="gcv-sub" data-i18n="games.c.num.sub">Sino + Native · 6 раундов</span><span class="gcv-foot"><span class="best-score gcv-best is-none">Ещё не играли</span><span class="gcv-xp">+8 XP</span></span></div>
+          </div>
+        </div>
+        <div onclick="startSentence()" class="game-card-v2 gc-grammar" data-game-key="sentence">
+          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12"/><path d="M9 12h12"/><path d="M9 18h12"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/></svg></div></div>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title" data-i18n="games.c.sent">Собери фразу</span><span class="gcv-ko ko">문장 만들기</span></div>
+            <div class="gcv-line"><span class="gcv-sub" data-i18n="games.c.sent.sub">4 фразы · перетащи в порядке</span><span class="gcv-foot"><span class="best-score gcv-best is-none">Ещё не играли</span><span class="gcv-xp">+20 XP</span></span></div>
           </div>
         </div>
       </div>
 
-      <!-- Музыка · 케이팝 -->
-      <div class="section-head" style="margin-top:8px;"><div class="left"><div class="rule"></div><span class="title"><span data-i18n="games.sec.music">Музыка</span> <span class="ko" style="color:var(--coral); font-weight:500; margin-left:6px;">케이팝</span></span></div><span class="meta" data-i18n="games.sec.music.m">бонусная</span></div>
-      <div onclick="startKpop()" class="game-card-v2 game-card-kpop" data-game-key="kpop">
-        <div class="gcv-icon" style="width:96px; height:96px;"><div style="width:100%; height:100%; border-radius:22px; background:rgba(255,255,255,.10); display:flex; align-items:center; justify-content:center; color:var(--gold);"><svg viewBox="0 0 24 24" width="46" height="46" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div></div>
-        <div class="gcv-title" style="color:white;">K-Pop Fill</div>
-        <div class="gcv-ko ko" style="color:var(--gold);">노래 가사 채우기</div>
-        <div class="gcv-sub" style="color:rgba(255,255,255,.65);">IU · BTS · BLACKPINK · NewJeans · TWICE</div>
-        <div class="gcv-foot" style="border-top-color:rgba(255,255,255,.12);">
-          <span class="best-score gcv-best" style="color:var(--gold);">Ещё не играли</span>
-          <span class="gcv-xp" style="background:rgba(201,165,92,.20); color:var(--gold);">+15 XP</span>
+      <!-- Кроссворд · 크로스워드 (Поиск слов 916 · Кроссворд 767) -->
+      <div class="section-head"><div class="left"><div class="rule"></div><span class="title"><span data-i18n="games.sec.cross">Кроссворд</span> <span class="ko" style="color:var(--coral); font-weight:500; margin-left:6px;">크로스워드</span></span></div><span class="meta" data-i18n="games.sec.cross.m">головоломки</span></div>
+      <div class="games-grid">
+        <div onclick="openWordSearch()" class="game-card-v2 gc-puzzle" data-game-key="wordsearch">
+          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.7-4.7"/></svg></div></div>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title" data-i18n="games.c.search">Поиск слов</span><span class="gcv-ko ko">단어 찾기</span></div>
+            <div class="gcv-line"><span class="gcv-sub" data-i18n="games.c.search.sub">Найди слова в сетке · 3 уровня</span><span class="gcv-foot"><span class="gcv-xp">+25 XP</span></span></div>
+          </div>
         </div>
+        <div onclick="openCrossword()" class="game-card-v2 gc-puzzle gs-wd" data-game-key="crosswordpick">
+          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></div></div>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title" data-i18n="games.c.cross">Кроссворд</span><span class="gcv-ko ko">크로스워드</span></div>
+            <div class="gcv-line"><span class="gcv-sub" data-i18n="games.c.cross.sub">Собери слова по подсказкам · 3 уровня</span><span class="gcv-foot"><span class="gcv-xp">+25 XP</span></span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Хангыль · 한글 (Слушай и пиши 777; 한글 Lab — отдельный экран) -->
+      <div class="section-head"><div class="left"><div class="rule"></div><span class="title"><span data-i18n="games.sec.hangul">Хангыль</span> <span class="ko" style="color:var(--coral); font-weight:500; margin-left:6px;">한글</span></span></div><span class="meta" data-i18n="games.sec.hangul.m">основа</span></div>
+      <div class="games-grid">
+        <div onclick="switchScreen('hangul')" class="game-card-v2 gc-hangul" data-game-key="hangullab">
+          <div class="gcv-icon"><div class="gcv-emoji-icon ko">가</div></div>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title">한글 Lab</span><span class="gcv-ko ko">한글 조합</span></div>
+            <div class="gcv-line"><span class="gcv-sub" data-i18n="games.c.lab.sub">Конструктор слогов</span></div>
+          </div>
+        </div>
+        <div onclick="startDictation()" class="game-card-v2 gc-hangul gs-wd" data-game-key="dictation">
+          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/><path d="M4 8.5h4M4 5h6"/></svg></div></div>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title" data-i18n="games.c.dict">Слушай и пиши</span><span class="gcv-ko ko">받아쓰기</span></div>
+            <div class="gcv-line"><span class="gcv-sub" data-i18n="games.c.dict.sub">6 слогов · Аудио</span><span class="gcv-foot"><span class="best-score gcv-best is-none">Ещё не играли</span><span class="gcv-xp">+8 XP</span></span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 🧪 Пробная версия — в самом низу (владелец, 08.12.2026): «Разговор» пока слабый. Без яркой заливки и «Новинки». -->
+      <div class="games-beta">
+      <div class="section-head"><div class="left"><div class="rule"></div><span class="title"><span data-i18n="games.sec.beta">Пробная версия</span></span></div><span class="meta" data-i18n="games.sec.beta.m">ещё дорабатываем</span></div>
+      <div class="games-grid">
+        <div onclick="openSpeak()" class="game-card-v2 gc-speak gs-full" data-game-key="speak">
+          <div class="gcv-icon"><div class="gcv-emoji-icon gcv-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3.5"/><path d="M8.5 21.5h7"/></svg></div></div>
+          <div class="gcv-main">
+            <div class="gcv-head"><span class="gcv-title" data-i18n="games.c.speak">Разговор</span><span class="gcv-ko ko">말하기</span></div>
+            <div class="gcv-line"><span class="gcv-sub" data-i18n="games.c.speak.sub">Диалоги из уроков · говори в микрофон</span><span class="gcv-foot"><span class="best-score gcv-best is-none">Ещё не играли</span><span class="gcv-xp">+8 XP</span></span></div>
+          </div>
+        </div>
+      </div>
       </div>
 
       <div style="text-align: center; font-size: 11.5px; color: var(--soft); margin-top: 22px; line-height: 1.5;" data-i18n="games.footer">
@@ -980,7 +948,7 @@
       </div>
       <!-- Словарь-переводчик (ИИ) — в самом верху профиля, чтобы находился сразу -->
       <div onclick="switchScreen('dict')" class="card card-press profile-student-only" style="margin-bottom: 18px; display:flex; align-items:center; gap:14px; cursor:pointer; padding:18px 18px;">
-        <div style="width:52px; height:52px; flex-shrink:0; border-radius:16px; background:linear-gradient(140deg,#E08AA0 0%,#BC4B5E 100%); color:#fff; display:flex; align-items:center; justify-content:center; font-size:24px;">🔎</div>
+        <div style="width:52px; height:52px; flex-shrink:0; border-radius:16px; background:var(--dict-ico-bg, linear-gradient(140deg,#E08AA0 0%,#BC4B5E 100%)); color:#fff; display:flex; align-items:center; justify-content:center; font-size:24px;">🔎</div>
         <div style="flex:1; min-width:0;">
           <div style="font-weight:800; color:var(--berry); font-size:16px;" data-i18n="profile.dict">Словарь-переводчик</div>
           <div style="font-size:12px; color:var(--soft); margin-top:2px;" data-i18n="profile.dict.sub">Слово или грамматика → перевод, примеры</div>
@@ -1377,10 +1345,10 @@
 <script>window.KM_V = {"assets/topik/exams-data.js":"ab71b27afb","assets/i18n/dc-en.js":"550107205e","assets/i18n/dc-uz.js":"2b43693d06","assets/i18n/dc-kk.js":"d4dd663aee"};</script>
 <script src="assets/textbook/textbook-data.js?v=1078521831"></script>
 <script src="assets/komdori/komdori.js?v=e233334a8b"></script>
-<script src="assets/i18n/ui.js?v=946214e524"></script>
-<script src="assets/i18n/ui-kk.js?v=31dd8bd702"></script>
+<script src="assets/i18n/ui.js?v=79678297fb"></script>
+<script src="assets/i18n/ui-kk.js?v=8eb009cf7f"></script>
 <script src="assets/data/reference.js?v=a3533af040"></script>
-<script src="app.js?v=fa1a49ca81"></script>
+<script src="app.js?v=5cca25dbd8"></script>
 
 </body>
 </html>

@@ -364,6 +364,9 @@
     const tag = el.tagName;
     if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     e.preventDefault();
+    // Варианты ответа в играх после выбора гасятся pointer-events:none — с клавиатуры
+    // их тоже нельзя «нажать» второй раз (двойной ответ = XP дважды и пропуск раунда).
+    try { if (getComputedStyle(el).pointerEvents === 'none') return; } catch (_) {}
     el.click();
   });
 
@@ -1210,13 +1213,13 @@
   function toggleMyWord(ko, ru, translit, emoji, source, btn, type) {
     if (isMyWord(ko)) {
       removeMyWord(ko);
-      toast(t('ui.r002',{ko: ko}));
+      toast(t('ui.r002',{ko: escHtml(ko)}));
     } else {
       saveMyWord(ko, ru, translit, emoji, source, type);
       const tp = type || classifyWordType(ko);
       const noteKey = tp === 'grammar' ? 'wordtype.grammar' : tp === 'phrase' ? 'wordtype.phrase'
         : tp === 'proverb' ? 'wordtype.proverb' : tp === 'idiom' ? 'wordtype.idiom' : 'wordtype.word';
-      toast(t('ui.007',{note: t(noteKey), ko: ko}), 'var(--sage)');
+      toast(t('ui.007',{note: t(noteKey), ko: escHtml(ko)}), 'var(--sage)');
     }
     // Re-paint button if provided (поддержка видов: лейбл-кнопка, чип-слово разбора, иконка-сердечко)
     if (btn) {
@@ -1403,12 +1406,15 @@
   }
   function openMyWordsGamePicker() {
     const list = myWordsGameList();
+    // Карточки берут всё, а игры с вариантами — только чистый корейский ko (как общий пул):
+    // грамматика «-고자 = …» и пары «가다 ↔ 오다» в вариантах были бы нечитаемы
+    const clean = list.filter(_wGameClean);
     const games = [
       { id:'flash',     emoji:'🃏', name:t('mw.g.flash'),     min:2, fit:list.length },
-      { id:'translate', emoji:'⚡', name:t('mw.g.translate'), min:4, fit:list.filter(_wForChoice).length },
-      { id:'listen',    emoji:'🎧', name:t('mw.g.listen'),    min:4, fit:list.filter(_wForChoice).length },
-      { id:'memory',    emoji:'🧠', name:t('mw.g.memory'),    min:3, fit:list.filter(_wShort).length },
-      { id:'build',     emoji:'🧩', name:t('mw.g.build'),     min:2, fit:list.filter(_wCompact).length }
+      { id:'translate', emoji:'⚡', name:t('mw.g.translate'), min:4, fit:clean.filter(_wForChoice).length },
+      { id:'listen',    emoji:'🎧', name:t('mw.g.listen'),    min:4, fit:clean.filter(_wForChoice).length },
+      { id:'memory',    emoji:'🧠', name:t('mw.g.memory'),    min:3, fit:clean.filter(_wShort).length },
+      { id:'build',     emoji:'🧩', name:t('mw.g.build'),     min:2, fit:clean.filter(_wCompact).length }
     ];
     const m = document.createElement('div');
     m.className = 'modal-bg modal-center';
@@ -1445,10 +1451,11 @@
     const list = myWordsGameList();
     document.getElementById('mywords-game-picker')?.remove();
     if (id === 'flash') { _wordsSelected.size ? studySelectedWords() : startMyWordsFlashcards(); return; }
-    if (id === 'translate') startTranslate(list);
-    else if (id === 'listen') startListen(list);
-    else if (id === 'memory') startMemory(list);
-    else if (id === 'build') startBuild(list);
+    const clean = list.filter(_wGameClean);
+    if (id === 'translate') startTranslate(clean);
+    else if (id === 'listen') startListen(clean);
+    else if (id === 'memory') startMemory(clean);
+    else if (id === 'build') startBuild(clean);
   }
 
 
@@ -2648,8 +2655,9 @@
     document.getElementById('lesson-complete-page')?.remove();
     const lesson = getAllLessons().find(l => l.id === lessonId);
     if (!lesson || !Array.isArray(lesson.vocab) || !lesson.vocab.length) return;
-    if (gameType === 'listen') startListen(lesson.vocab);
-    else if (gameType === 'translate') startTranslate(lesson.vocab);
+    const vocab = lesson.vocab.filter(_wGameClean);
+    if (gameType === 'listen') startListen(vocab);
+    else if (gameType === 'translate') startTranslate(vocab);
   }
   // ФАЗА E4: буквы урока, для которых есть анимация порядка черт
   function writeLettersForLesson(lesson) {
@@ -2759,6 +2767,7 @@
       .map(x => x.c);
   }
   let _fcPlayCounted = false; // партия флешкарт засчитана в этой сессии (первый rateCard)
+  let _fcRateLock = false;    // оценка карточки принята — второе нажатие до смены карточки не считаем (был двойной XP)
   function startFlashcardSession(cards, reverse) {
     fcReverse = !!reverse; // ФАЗА E3: сбрасываем/выставляем на КАЖДЫЙ старт сессии — не «протекает» между вызовами
     fcQueue = orderByDue(cards);
@@ -2938,6 +2947,7 @@
       </div>`; })() : ''}`;
   }
   function renderFlashcardModal() {
+    _fcRateLock = false;
     if (fcPos >= fcQueue.length) { renderFlashcardDone(); return; }
     const card = fcQueue[fcPos];
     const remaining = fcQueue.length - fcPos;
@@ -3010,7 +3020,8 @@
   function flipFlashcard() { flipped = !flipped; const fc = document.getElementById('fc'); if (fc) fc.classList.toggle('flipped', flipped); }
   function rateCard(rating) {
     const card = fcQueue[fcPos];
-    if (!card) return;
+    if (!card || _fcRateLock) return;
+    _fcRateLock = true;
     const msgs = [t('s1.fc.rate0'), t('s1.fc.rate1'), t('s1.fc.rate2'), t('s1.fc.rate3')];
     toast(msgs[rating]);
     srsSchedule(card.front, rating);
@@ -3032,7 +3043,7 @@
       const insertAt = Math.min(fcQueue.length, fcPos + (rating === 0 ? 3 : 5));
       fcQueue.splice(insertAt, 0, card);
     }
-    setTimeout(() => { fcPos++; flipped = false; renderFlashcardModal(); }, 900);
+    gameLater(() => { fcPos++; flipped = false; renderFlashcardModal(); }, 900, 'flash-modal');
   }
 
   // ── SRS "review today" widget (home) ──
@@ -3065,7 +3076,7 @@
     const wordForm = (n % 10 === 1 && n % 100 !== 11) ? 'карточка'
       : ([2,3,4].includes(n % 10) && ![12,13,14].includes(n % 100)) ? 'карточки' : 'карточек';
     slot.innerHTML = `
-      <div onclick="startDueFlashcards()" class="card card-press" style="padding:14px 16px; cursor:pointer; background:linear-gradient(135deg, rgba(201,165,92,.16), rgba(255,255,255,.7));">
+      <div onclick="startDueFlashcards()" class="card card-press srs-due-card" style="padding:14px 16px; cursor:pointer; background:linear-gradient(135deg, rgba(201,165,92,.16), rgba(255,255,255,.7));">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
           <div style="display:flex; align-items:center; gap:10px; min-width:0;">
             <span style="font-size:22px;">🔁</span>
@@ -3865,6 +3876,7 @@
             syncAchievementsStrip();
             renderDailyGoal();
             settleCloudSync();      // real data landed → drop skeletons
+            try { _wnKick(); } catch (_) {}   // «Что нового»: облачные дни занятий решают, вернувшаяся ли
             scheduleAchReconcile(); // reconcile unlocks to loaded progress, silently
             // Push merged back so cloud catches up with the local fields it was missing
             if (JSON.stringify(merged) !== JSON.stringify(val)) {
@@ -3906,9 +3918,11 @@
           } else if (k === 'bestScores') {
             // Merge = по каждой игре берём больший результат, а не тот, что «победил» по времени.
             const before = UStore.get('bestScores', {}) || {};
+            // Записи — объекты {score,total,date}: Number(объект) давал 0, и облако затирало
+            // локальный рекорд. Сравниваем по доле верных, при равенстве — по длине партии.
             const merged = { ...value };
             Object.keys(before).forEach(gk => {
-              if ((Number(before[gk]) || 0) > (Number(merged[gk]) || 0)) merged[gk] = before[gk];
+              if (_bestBetter(before[gk], merged[gk], gk)) merged[gk] = before[gk];
             });
             value = merged;
             UStore.set(k, value);
@@ -4956,7 +4970,7 @@
   }
 
   // Апселл при закрытой функции
-  function showPlanUpsell(want, featureLabel) {
+  function showPlanUpsell(want, featureLabel, note) {
     const p = PLANS[want];
     document.getElementById('plan-upsell-modal')?.remove();
     const m = document.createElement('div');
@@ -4967,6 +4981,7 @@
       <div class="modal-card" style="max-width:360px; text-align:center;">
         <div class="plan-upsell-emoji">${p.emoji}</div>
         <div class="display" style="font-size:21px; color:var(--berry); margin-top:10px;">${escHtml(featureLabel || t('ui.r026'))} ${t('ui.r025',{name: p.name})}</div>
+        ${note ? `<div style="font-size:12.5px; font-weight:700; color:var(--coral); margin-top:8px; line-height:1.5;">${escHtml(note)}</div>` : ''}
         <div style="font-size:12.5px; color:var(--soft); margin-top:8px; line-height:1.6;">
           ${t('ui.r029',{name: p.name, tagline: p.tagline.toLowerCase()})} ${want === 'proai' ? t('ui.r028') : t('ui.r027')}
         </div>
@@ -4980,7 +4995,7 @@
   // Версия сборки: держать ВРУЧНУЮ синхронной с ?v= в index.html при каждом деплое
   // (те же 3 места — stylesheet/preload/script). Используется тихим автообновлением
   // ниже — сама загрузка кода по-прежнему идёт через ?v=.
-  const APP_VERSION = '20261204a';
+  const APP_VERSION = '20261209a';
   // Версия отдельного файла = отпечаток его содержимого из index.html (window.KM_V, ставит
   // docs/perf/version.js). Файл не менялся — адрес тот же, браузер берёт его из кэша, а не
   // перекачивает после каждого обновления сайта. Нет отпечатка — версия сайта, как раньше.
@@ -10661,6 +10676,11 @@
     if (!b) return;
     if (_bcBlocked()) { _bcKick(document.getElementById('access-gate') ? 5000 : 1500); return; }
     _bcMarkSeen(b.id);            // ДО показа
+    if (_wnIsBcId(b.id) && _wnLive()) {   // «Что нового»: окно обновления вместо карточки (уже видели — тихо пропускаем)
+      if (!_wnSeen()) kmWhatsNewOpen('bc');
+      _bcKick(1500);
+      return;
+    }
     kmShowBroadcastPopup(b);
     _bcKick(1500);                // вдруг есть ещё одна (подождёт, пока эту закроют)
   }
@@ -10685,6 +10705,8 @@
   function kmShowBroadcastPopup(b, opts) {
     opts = opts || {};
     if (!b || typeof b !== 'object') return null;
+    // Рассылка «Что нового» (история у Мади) открывает само окно обновления
+    if (!opts.card && _wnIsBcId(b.id) && _wnLive()) { kmWhatsNewOpen('bc'); return null; }
     document.getElementById('bc-popup')?.remove();
     const m = document.createElement('div');
     m.className = 'modal-bg modal-center bc-pop-bg';
@@ -10747,6 +10769,16 @@
   async function kmOpenBroadcast(id, src) {
     id = String(id || '');
     if (!KM_BC_ID_RE.test(id)) return false;
+    // Рассылка «Что нового» (bcId с хвостом _wn<id>): вместо карточки — окно обновления, без чтения базы
+    if (_wnIsBcId(id) && _wnLive()) {
+      _kmAfterIntro(() => {
+        if (document.getElementById('access-gate')) return;   // экран доступа закрывает всё
+        document.getElementById('bell-panel')?.remove();
+        _bcMarkSeen(id);
+        kmWhatsNewOpen('push');
+      });
+      return true;
+    }
     let b = _bcLive[id] || _bcMore[id] || null;
     if (!b && typeof _db !== 'undefined') {
       try {
@@ -10773,6 +10805,424 @@
       kmShowBroadcastPopup(b);
     });
     return true;
+  }
+
+  // ─────────────────────────── «ЧТО НОВОГО» · ОКНО ОБНОВЛЕНИЯ (08.12.2026) ───────────────────────────
+  // Макет, одобренный владельцем 08.12, — docs/lessons-mock/whatsnew. Четыре карточки-«истории»:
+  // Уроки → живая строка K-Pop (кассета, ответ, перевод) → темы (кружок сразу перекрашивает всё
+  // приложение) → мелочи. Правила:
+  //  • само всплывает ОДИН раз за выпуск (UStore wnSeen = KM_WN.id, отметка ДО показа) и только у
+  //    тех, кто пользовался приложением до выпуска (stats.firstOpenTs / stats.dates), не у Мади и
+  //    не позже KM_WN.until; ждёт свободный экран (_bcBlocked + чат, тарифы, профиль ученицы);
+  //  • пуш об обновлении — обычная «Рассылка» с галочкой «Открывает «Что нового»»: к bcId
+  //    дописывается хвост _wn<id> (сервер пропускает [A-Za-z0-9_-]{8,40}). Такая рассылка вместо
+  //    карточки открывает это окно — тап по пушу, колокольчик, автопоказ (окно уже видели — тихо
+  //    отмечается прочитанной, второй раз не всплывает);
+  //  • открыть снова — Настройки → «Что нового» (до KM_WN.until).
+  // Следующий выпуск: поменять KM_WN (id, day, since, until) и тексты wn.* в assets/i18n.
+  const KM_WN = {
+    id: '2612',
+    day: '2026-12-08',                                  // занятия (stats.dates) раньше этого дня — «вернувшаяся»
+    since: Date.parse('2026-12-08T00:00:00Z'),          // первый запуск раньше — тоже «вернувшаяся»
+    until: Date.parse('2027-01-08T00:00:00Z')           // позже само не всплывает и пропадает из Настроек
+  };
+  var _wnTimer = null;
+  var _wnSt = null;            // открытое окно: {i, n, lines, k, opts, answered, spinT, prevFocus, swallow}
+  function _wnIsBcId(id) {
+    return typeof id === 'string' && KM_BC_ID_RE.test(id) && id.endsWith('_wn' + KM_WN.id);
+  }
+  function _wnLive() { return Date.now() < KM_WN.until; }
+  function _wnSeen() { try { return UStore.get('wnSeen', '') === KM_WN.id; } catch (_) { return true; } }
+  function _wnMarkSeen() { try { UStore.set('wnSeen', KM_WN.id); } catch (_) {} }
+  function _wnCalm() {
+    try { return document.body.classList.contains('calm-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; }
+  }
+  // Пользовалась приложением ДО выпуска: первый запуск раньше или есть дни занятий до дня выпуска
+  function _wnReturning() {
+    if (!_statsLoaded) return false;
+    const f = Number(stats.firstOpenTs);
+    if (isFinite(f) && f > 0 && f < KM_WN.since) return true;
+    return Array.isArray(stats.dates) && stats.dates.some(d => typeof d === 'string' && d < KM_WN.day);
+  }
+  function _wnKick(delay) {
+    if (_wnTimer) clearTimeout(_wnTimer);
+    _wnTimer = setTimeout(_wnTick, delay == null ? 2500 : delay);
+  }
+  // Экран занят: всё, что держит попап рассылки, + переписка, тарифы, чужой профиль, прописи, колокольчик
+  function _wnBlocked() {
+    if (_bcBlocked()) return true;
+    return !!document.querySelector('#plan-page, #chat-page, #user-profile-page, #writing-practice-page, #bell-panel');
+  }
+  function _wnTick() {
+    _wnTimer = null;
+    const u = Store.get('user');
+    if (!u || u.isAdmin) return;                       // экран входа, Мади — без автопоказа
+    if (!_wnLive() || _wnSeen() || !_wnReturning()) return;
+    if (document.getElementById('wn-popup')) return;
+    if (document.hidden) return;                       // вернётся на вкладку — visibilitychange
+    if (_wnBlocked()) { _wnKick(2000); return; }
+    kmWhatsNewOpen('auto');
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !_wnTimer) _wnKick(1500); });
+
+  // Строки для живого примера: встроенные (у своих строк Мади может не быть переводов),
+  // с переводом на языке интерфейса; первой — NewJeans «Ditto», как в макете
+  function _wnLines() {
+    const okQ = q => _kpopOk(q) && q.options.length >= 4 && String(skLoc(q, 'translation') || '').includes('___') && !!skLoc(q, 'blankRu');
+    const all = (Array.isArray(kpopData) ? kpopData : []).filter(okQ);
+    const first = all.find(q => q.artist === 'NewJeans' && q.song === 'Ditto');
+    const rest = shuffleArr(all.filter(q => q !== first)).slice(0, 15);
+    return first ? [first, ...rest] : rest;
+  }
+  function _wnSwHtml() {
+    const cur = getSettings().colorTheme || 'madie';
+    return COLOR_THEMES.map(th => {
+      const on = th.key === cur;
+      const isNew = th.key === 'korea' || th.key === 'fire';
+      return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" data-wn="theme" data-ct="${th.key}" style="--a:${th.a};--b:${th.b}">` +
+        `<span class="dot" aria-hidden="true"></span>${isNew ? `<span class="new" aria-hidden="true">${escHtml(t('wn.s3.newT'))}</span>` : ''}<span class="nm">${escHtml(th.name)}</span></button>`;
+    }).join('');
+  }
+  function _wnHtml() {
+    const all = getKpopAll().filter(_kpopOk);
+    const nL = all.length, nA = new Set(all.map(q => q.artist)).size;
+    const l3 = APP_LANG === 'ru'
+      ? `«Мой биас» и Марафон: ${nL} ${pluralRu(nL, 'строка', 'строки', 'строк')}, ${nA} ${pluralRu(nA, 'артист', 'артиста', 'артистов')}`
+      : t('wn.s2.l3', { n: nL, a: nA });
+    const ko = COLOR_THEMES.find(th => th.key === 'korea'), fi = COLOR_THEMES.find(th => th.key === 'fire');
+    const tiles = [['ai', 'wn.s1.t1', 640, 618], ['book', 'wn.s1.t2', 640, 499], ['topik', 'wn.s1.t3', 640, 510]];
+    const head = (badge, eb, title) => `<div class="wn-eyebrow"><span class="wn-badge">${escHtml(t(badge))}</span> <span>${escHtml(eb)}</span></div><h2 class="wn-title">${escHtml(title)}</h2>`;
+    const li = (ico, txt) => `<li><i class="fa-solid ${ico}" aria-hidden="true"></i><span>${escHtml(txt)}</span></li>`;
+    const row = (c, ico, ti, sub) => `<li><span class="wn-ico ${c}" aria-hidden="true"><i class="${ico}"></i></span><div><b>${escHtml(ti)}</b><small>${escHtml(sub)}</small></div></li>`;
+    return `
+      <div class="wn-sheet" id="wn-sheet" role="dialog" aria-modal="true" aria-label="${escHtml(t('wn.aria'))}" tabindex="-1">
+        <div class="wn-grip" aria-hidden="true"></div>
+        <div class="wn-head">
+          <div class="wn-prog" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <button type="button" class="wn-x" data-wn="x" aria-label="${escHtml(t('wn.close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </div>
+        <div class="wn-view" id="wn-view">
+          <div class="wn-track" id="wn-track">
+            <section class="wn-slide" data-name="${escHtml(t('nav.lessons'))}">
+              <div class="wn-art wn-art-lessons" aria-hidden="true">
+                <div class="wn-glow"></div>
+                ${tiles.map((x, k) => `<div class="wn-tile t${k + 1}"><img src="assets/komdori/lessons/lesson-${x[0]}.webp" width="${x[2]}" height="${x[3]}" alt="" decoding="async" draggable="false"><span>${escHtml(t(x[1]))}</span></div>`).join('')}
+              </div>
+              <div class="wn-txt">
+                ${head('wn.upd', t('nav.lessons'), t('wn.s1.title'))}
+                <p class="wn-p">${escHtml(t('wn.s1.text'))}</p>
+                <button type="button" class="wn-link" data-wn="lessons">${escHtml(t('wn.s1.cta'))} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+              </div>
+            </section>
+            <section class="wn-slide" data-name="K-Pop Fill">
+              <div class="wn-art wn-art-kpop">
+                <div class="wn-kp" id="wn-kp">
+                  <div class="wn-kp-top"><div class="wn-kp-eb">${escHtml(t('wn.s2.try'))}</div><div class="wn-kp-cas" id="wn-kp-cas" aria-hidden="true"></div></div>
+                  <div class="ko wn-kp-line" id="wn-kp-line" lang="ko"></div>
+                  <div class="wn-kp-tr" id="wn-kp-tr"></div>
+                  <div class="wn-kp-opts" id="wn-kp-opts"></div>
+                  <div class="wn-kp-res" id="wn-kp-res" aria-live="polite"></div>
+                </div>
+              </div>
+              <div class="wn-txt">
+                ${head('wn.upd', t('nav.games'), t('wn.s2.title'))}
+                <ul class="wn-list">
+                  ${li('fa-clapperboard', t('wn.s2.l1'))}
+                  ${li('fa-volume-high', t('wn.s2.l2'))}
+                  ${li('fa-heart', l3)}
+                </ul>
+              </div>
+            </section>
+            <section class="wn-slide" data-name="${escHtml(t('wn.s3.eb'))}">
+              <div class="wn-art wn-art-themes" aria-hidden="true">
+                <div class="wn-mini">
+                  <div class="wn-mini-head"><span></span><b>${escHtml(t('wn.s3.mini'))}</b><i class="fa-solid fa-gear"></i></div>
+                  <div class="wn-mini-hot"><i class="fa-solid fa-music"></i><div><b>K-Pop Fill</b><small>BTS · IU · aespa</small></div></div>
+                  <div class="wn-mini-row"><div class="wn-mini-card"><i class="fa-solid fa-feather"></i></div><div class="wn-mini-card"><i class="fa-solid fa-headphones"></i></div><div class="wn-mini-card"><i class="fa-solid fa-language"></i></div></div>
+                  <div class="wn-mini-btn">${escHtml(t('wn.s3.miniBtn'))}</div>
+                </div>
+              </div>
+              <div class="wn-txt">
+                ${head('wn.new', t('wn.s3.eb'), t('wn.s3.title', { a: ko ? ko.name : '', b: fi ? fi.name : '' }))}
+                <p class="wn-p">${escHtml(t('wn.s3.text'))}</p>
+                <div class="wn-sw" id="wn-sw" role="radiogroup" aria-label="${escHtml(t('wn.s3.eb'))}">${_wnSwHtml()}</div>
+                <div class="wn-sw-now" id="wn-sw-now" aria-live="polite"></div>
+              </div>
+            </section>
+            <section class="wn-slide" data-name="${escHtml(t('wn.s4.eb'))}">
+              <div class="wn-txt wn-txt-top">
+                ${head('wn.upd', t('wn.s4.eb'), t('wn.s4.title'))}
+                <ul class="wn-rows">
+                  ${row('c1', 'fa-solid fa-table-cells-large', t('wn.r1.t'), t('wn.r1.s'))}
+                  ${row('c2', 'fa-solid fa-image', t('wn.q', { w: t('games.c.match') }), t('wn.r2.s'))}
+                  ${row('c3', 'fa-solid fa-bolt', t('wn.r3.t'), t('wn.r3.s'))}
+                  ${window.KMTTS ? row('c4', 'fa-brands fa-android', t('wn.r4.t'), t('wn.r4.s')) : ''}
+                </ul>
+                <button type="button" class="wn-link" data-wn="kpop"><i class="fa-solid fa-music" aria-hidden="true"></i> ${escHtml(t('wn.s4.cta'))}</button>
+              </div>
+            </section>
+          </div>
+        </div>
+        <div class="wn-foot">
+          <button type="button" class="wn-back" id="wn-back" data-wn="back" aria-label="${escHtml(t('wn.back'))}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button>
+          <button type="button" class="wn-next" id="wn-next" data-wn="next"></button>
+        </div>
+      </div>`;
+  }
+  // src: 'auto' | 'bc' (рассылка) | 'push' (тап по пушу/колокольчику) | 'settings'
+  function kmWhatsNewOpen(src) {
+    if (document.getElementById('wn-popup')) return;
+    _wnMarkSeen();                                     // ДО показа: сбой или вторая вкладка не покажут второй раз
+    document.getElementById('bell-panel')?.remove();
+    const st = { i: 0, n: 4, lines: [], k: 0, opts: [], answered: false, spinT: 0, prevFocus: document.activeElement, swallow: false, src: src || '' };
+    try { st.lines = _wnLines(); } catch (e) { console.warn('[wn] lines', e); }
+    _wnSt = st;
+    const m = document.createElement('div');
+    m.className = 'modal-bg wn-root';
+    m.id = 'wn-popup';
+    try { m.innerHTML = _wnHtml(); } catch (e) { console.warn('[wn] html', e); _wnSt = null; return; }
+    document.body.appendChild(m);
+    m.addEventListener('click', _wnOnClick, true);
+    m.addEventListener('keydown', _wnOnKey);
+    _wnSwipeInit(m);
+    _wnKpRender();
+    _wnSwNow();
+    _wnGo(0);
+    const sheet = document.getElementById('wn-sheet');
+    try { sheet.focus({ preventScroll: true }); } catch (_) {}
+    if (_wnCalm()) m.classList.add('is-open');
+    else requestAnimationFrame(() => requestAnimationFrame(() => { if (m.isConnected) m.classList.add('is-open'); }));
+  }
+  function kmWhatsNewClose() {
+    const m = document.getElementById('wn-popup');
+    if (!m || m._closing) return;
+    m._closing = true;
+    const st = _wnSt;
+    m.classList.remove('is-open');
+    m.classList.add('is-out');
+    setTimeout(() => {
+      m.remove();
+      if (st && st.spinT) clearTimeout(st.spinT);
+      if (_wnSt === st) _wnSt = null;
+      const pf = st && st.prevFocus;
+      if (pf && pf.isConnected && typeof pf.focus === 'function' && !document.querySelector('.modal-bg, .game-page')) { try { pf.focus({ preventScroll: true }); } catch (_) {} }
+      try { _bcKick(600); } catch (_) {}
+    }, _wnCalm() ? 0 : 280);
+  }
+  function _wnGo(i) {
+    const st = _wnSt;
+    const track = document.getElementById('wn-track');
+    if (!st || !track) return;
+    i = Math.max(0, Math.min(st.n - 1, i));
+    st.i = i;
+    track.style.setProperty('--i', String(i));
+    document.querySelectorAll('#wn-popup .wn-prog i').forEach((el, k) => el.classList.toggle('on', k <= i));
+    const back = document.getElementById('wn-back'), next = document.getElementById('wn-next');
+    if (back) back.hidden = i === 0;
+    const last = i === st.n - 1;
+    if (next) next.innerHTML = `<span>${escHtml(t(last ? 'wn.go' : 'wn.next'))}</span> <i class="fa-solid ${last ? 'fa-check' : 'fa-arrow-right'}" aria-hidden="true"></i>`;
+    const slides = track.querySelectorAll('.wn-slide');
+    slides.forEach((s, k) => {
+      const on = k === i;
+      s.classList.toggle('is-in', on);
+      s.toggleAttribute('inert', !on);   // атрибут, а не свойство: Tab-ловушка ищет [inert] и в старых WebView без inert
+      s.setAttribute('aria-hidden', on ? 'false' : 'true');
+      if (on) s.scrollTop = 0;
+    });
+    const sheet = document.getElementById('wn-sheet');
+    if (sheet && slides[i]) sheet.setAttribute('aria-label', t('wn.aria') + ' — ' + (i + 1) + '/' + st.n + ': ' + (slides[i].getAttribute('data-name') || ''));
+    // фокус был на скрывшейся «Назад» или внутри ушедшей карточки — переносим, иначе клавиатура «теряется»
+    const ae = document.activeElement;
+    if (sheet && (!ae || !sheet.contains(ae) || (back && ae === back && back.hidden) || (ae.closest && ae.closest('[inert]')))) {
+      try { (next || sheet).focus({ preventScroll: true }); } catch (_) {}
+    }
+  }
+  function _wnOnClick(e) {
+    const m = document.getElementById('wn-popup');
+    const st = _wnSt;
+    if (!m || !st) return;
+    if (st.swallow) { e.preventDefault(); e.stopPropagation(); return; }   // это был свайп, а не нажатие
+    if (e.target === m) { kmWhatsNewClose(); return; }                  // тап по затемнению
+    const el = e.target.closest && e.target.closest('[data-wn]');
+    if (!el || !m.contains(el) || el.disabled) return;
+    const a = el.getAttribute('data-wn');
+    if (a === 'x') kmWhatsNewClose();
+    else if (a === 'next') { if (st.i >= st.n - 1) kmWhatsNewClose(); else _wnGo(st.i + 1); }
+    else if (a === 'back') _wnGo(st.i - 1);
+    else if (a === 'opt') _wnKpPick(el);
+    else if (a === 'more') _wnKpMore();
+    else if (a === 'theme') _wnTheme(el.getAttribute('data-ct'), true);
+    else if (a === 'lessons') { kmWhatsNewClose(); switchScreen('lessons'); }
+    else if (a === 'kpop') { kmWhatsNewClose(); switchScreen('games'); if (!isGuestish()) startKpop(); }
+  }
+  function _wnOnKey(e) {
+    const st = _wnSt;
+    if (!st) return;
+    const inRg = !!(e.target && e.target.closest && e.target.closest('[role="radiogroup"]'));
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); kmWhatsNewClose(); return; }
+    if (inRg && (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      _wnThemeStep(e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1);
+      return;
+    }
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      _wnGo(st.i + (e.key === 'ArrowRight' ? 1 : -1));
+      return;
+    }
+    if (e.key === 'Tab') {
+      const sheet = document.getElementById('wn-sheet');
+      if (!sheet) return;
+      const f = Array.from(sheet.querySelectorAll('button:not([disabled]), a[href]')).filter(el => el.tabIndex >= 0 && !el.hidden && !(el.closest && el.closest('[inert]')) && el.offsetParent !== null);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1], ae = document.activeElement;
+      if (ae === sheet || !sheet.contains(ae)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+      else if (e.shiftKey && ae === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && ae === last) { e.preventDefault(); first.focus(); }
+    }
+  }
+  // Пальцем: карточки листаются вбок; на телефоне стоя шторку можно стянуть вниз за верх
+  function _wnSwipeInit(m) {
+    const view = m.querySelector('#wn-view'), track = m.querySelector('#wn-track');
+    let sw = null;
+    view.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' || !_wnSt) return;
+      sw = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, drag: null };
+    });
+    view.addEventListener('pointermove', e => {
+      if (!sw || e.pointerId !== sw.id || !_wnSt) return;
+      const mx = e.clientX - sw.x, my = e.clientY - sw.y;
+      if (sw.drag === null) {
+        if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.2) { sw.drag = true; track.style.transition = 'none'; try { view.setPointerCapture(e.pointerId); } catch (_) {} }
+        else if (Math.abs(my) > 10) sw.drag = false;
+      }
+      if (sw.drag) {
+        sw.dx = mx;
+        const i = _wnSt.i, edge = (i === 0 && mx > 0) || (i === _wnSt.n - 1 && mx < 0);
+        track.style.transform = `translateX(calc(${-100 * i}% + ${(edge ? mx / 3 : mx).toFixed(1)}px))`;
+      }
+    });
+    const end = e => {
+      if (!sw || e.pointerId !== sw.id) return;
+      const s = sw;
+      sw = null;
+      if (!s.drag || !_wnSt) return;
+      track.style.transition = '';
+      track.style.transform = '';
+      const w = view.clientWidth || 1;
+      if (s.dx < -w * 0.18) _wnGo(_wnSt.i + 1);
+      else if (s.dx > w * 0.18) _wnGo(_wnSt.i - 1);
+      _wnSt.swallow = true;
+      setTimeout(() => { if (_wnSt) _wnSt.swallow = false; }, 60);
+    };
+    view.addEventListener('pointerup', end);
+    view.addEventListener('pointercancel', end);
+    const sheet = m.querySelector('#wn-sheet');
+    let pull = null;
+    const portrait = () => !document.documentElement.classList.contains('km-land') && !matchMedia('(min-width: 700px)').matches;
+    m.querySelectorAll('.wn-grip, .wn-head').forEach(el => {
+      el.addEventListener('pointerdown', e => {
+        if (!portrait() || (e.target.closest && e.target.closest('button'))) return;
+        pull = { id: e.pointerId, y: e.clientY, dy: 0 };
+        try { el.setPointerCapture(e.pointerId); } catch (_) {}
+        sheet.style.transition = 'none';
+      });
+      el.addEventListener('pointermove', e => {
+        if (!pull || e.pointerId !== pull.id) return;
+        pull.dy = Math.max(0, e.clientY - pull.y);
+        sheet.style.transform = `translateY(${pull.dy.toFixed(1)}px)`;
+      });
+      const pEnd = e => {
+        if (!pull || e.pointerId !== pull.id) return;
+        const p = pull;
+        pull = null;
+        sheet.style.transition = '';
+        sheet.style.transform = '';
+        if (p.dy > 90) kmWhatsNewClose();
+      };
+      el.addEventListener('pointerup', pEnd);
+      el.addEventListener('pointercancel', pEnd);
+    });
+  }
+  // ── Живая строка K-Pop (без XP — это пример; настоящая игра — кнопка на последней карточке) ──
+  function _wnKpRender() {
+    const st = _wnSt;
+    const box = document.getElementById('wn-kp');
+    if (!st || !box) return;
+    const q = st.lines[st.k];
+    if (!q) { box.hidden = true; return; }
+    st.answered = false;
+    if (st.spinT) { clearTimeout(st.spinT); st.spinT = 0; }
+    document.getElementById('wn-kp-cas').innerHTML = _kpCassette(q.artist, { tone: _kpTone(q.artist), progress: (st.k % 5) / 5 });
+    document.getElementById('wn-kp-line').innerHTML = escHtml(q.line).replace('___', '<span class="wn-kp-gap" id="wn-kp-gap">&nbsp;</span>');
+    document.getElementById('wn-kp-tr').textContent = String(skLoc(q, 'translation') || '');
+    const others = shuffleArr(q.options.filter(o => o !== q.blank)).slice(0, 3);
+    st.opts = shuffleArr([q.blank, ...others]);
+    document.getElementById('wn-kp-opts').innerHTML = st.opts.map((o, j) => `<button type="button" class="wn-kp-opt ko" lang="ko" data-wn="opt" data-j="${j}">${escHtml(o)}</button>`).join('');
+    const res = document.getElementById('wn-kp-res');
+    res.className = 'wn-kp-res';
+    res.innerHTML = '';
+  }
+  function _wnKpPick(btn) {
+    const st = _wnSt;
+    if (!st || st.answered) return;
+    const q = st.lines[st.k];
+    if (!q) return;
+    st.answered = true;
+    const ok = st.opts[+btn.getAttribute('data-j')] === q.blank;
+    document.querySelectorAll('#wn-kp-opts .wn-kp-opt').forEach(b => {
+      b.disabled = true;
+      if (st.opts[+b.getAttribute('data-j')] === q.blank) b.classList.add('is-ok');
+    });
+    if (!ok) btn.classList.add('is-bad');
+    const gap = document.getElementById('wn-kp-gap');
+    if (gap) { gap.textContent = q.blank; gap.classList.add('is-filled'); }
+    const tr = String(skLoc(q, 'translation') || ''), w = String(skLoc(q, 'blankRu') || '');
+    const trEl = document.getElementById('wn-kp-tr');
+    if (trEl) trEl.innerHTML = tr.includes('___') && w ? escHtml(tr).replace('___', `<b>${escHtml(w)}</b>`) : escHtml(tr);
+    const cas = document.querySelector('#wn-kp-cas .kp-cas');
+    if (cas) {
+      _kpFitLabel(cas.querySelector('.kp-cas-s'), q.song || q.artist || '');
+      cas.classList.add('is-rev');
+      if (ok) { cas.classList.add('is-spin'); st.spinT = setTimeout(() => { cas.classList.remove('is-spin'); st.spinT = 0; }, 1600); }
+    }
+    const rom = trLoc({ tr: q.tr || '', ko: q.blank });
+    const src = t(q.kind === 'quote' ? 'wn.s2.quote' : 'wn.s2.insp', { song: String(q.artist || '') + ' — ' + String(q.song || '') });
+    const res = document.getElementById('wn-kp-res');
+    res.className = 'wn-kp-res' + (ok ? '' : ' bad');
+    res.innerHTML = `<span class="wn-kp-msg"><b>${escHtml(t(ok ? 'kpop.ok2' : 'wn.s2.bad'))}</b> <span class="ko" lang="ko">${escHtml(q.blank)}</span>${rom ? ` [${escHtml(rom)}]` : ''}${w ? ` — ${escHtml(t('wn.q', { w }))}` : ''}<small>${escHtml(src)}</small></span>` +
+      `<button type="button" class="wn-kp-more" data-wn="more">${escHtml(t('wn.s2.more'))} <i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button>`;
+    // выбранная кнопка стала disabled — фокус ушёл бы «в никуда» (клавиатура перестала бы листать)
+    const more = res.querySelector('.wn-kp-more');
+    if (more) { try { more.focus({ preventScroll: true }); } catch (_) {} }
+  }
+  function _wnKpMore() {
+    const st = _wnSt;
+    if (!st || !st.lines.length) return;
+    st.k = (st.k + 1) % st.lines.length;
+    _wnKpRender();
+    const first = document.querySelector('#wn-kp-opts .wn-kp-opt');
+    if (first) { try { first.focus({ preventScroll: true }); } catch (_) {} }
+  }
+  // ── Темы: тот же setColorTheme, что в Настройках (сохраняет, синхронизирует, подсказка) ──
+  function _wnSwNow() {
+    const el = document.getElementById('wn-sw-now');
+    if (!el) return;
+    const cur = COLOR_THEMES.find(th => th.key === (getSettings().colorTheme || 'madie'));
+    el.textContent = cur ? t('wn.s3.now', { name: cur.name }) + ' ✓' : '';
+  }
+  function _wnTheme(key, focus) {
+    if (!COLOR_THEMES.some(th => th.key === key)) return;
+    if ((getSettings().colorTheme || 'madie') !== key) setColorTheme(key, true);
+    const sw = document.getElementById('wn-sw');
+    if (sw) sw.innerHTML = _wnSwHtml();
+    _wnSwNow();
+    if (focus) { const b = document.querySelector(`#wn-sw [data-ct="${key}"]`); if (b) { try { b.focus({ preventScroll: true }); } catch (_) {} } }
+  }
+  function _wnThemeStep(d) {
+    const keys = COLOR_THEMES.map(th => th.key);
+    const i = keys.indexOf(getSettings().colorTheme || 'madie');
+    _wnTheme(keys[(Math.max(0, i) + d + keys.length) % keys.length], true);
   }
 
   // ── Колокольчик ──
@@ -11084,7 +11534,9 @@
       title: typeof d.title === 'string' ? d.title.slice(0, 400) : '',
       text: typeof d.text === 'string' ? d.text.slice(0, 3000) : '',
       img: _bcImgOk(d.img) ? d.img : '',
-      aud: { type: ['all', 'paid', 'country'].includes(a.type) ? a.type : 'all', c: countryCode(a.c) }
+      aud: { type: ['all', 'paid', 'country'].includes(a.type) ? a.type : 'all', c: countryCode(a.c) },
+      wn: d.wn === true,          // «Что нового»: bcId получит хвост _wn<id>
+      tried: d.tried === true     // была настоящая отправка — галочку не менять (bcId не должен «уехать»)
     };
   }
   function _bcDraftGet() {
@@ -11132,6 +11584,7 @@
               <div class="bc-label" id="bc-lbl-aud"><span>${escHtml(t('bc.adm.aud'))}</span></div>
               <div id="bc-aud"></div>
               <div id="bc-est" class="bc-hint"></div>
+              <div id="bc-wn"></div>
             </section>
             <section class="card bc-box">
               <label class="bc-label" for="bc-pin"><span>${escHtml(t('bc.adm.pin'))}</span></label>
@@ -11164,6 +11617,7 @@
     _bcAdmCounters();
     _bcAdmRenderPhoto();
     _bcAdmRenderAud();
+    _bcAdmRenderWn();
     _bcAdmEstimate();
     _bcAdmPreview();
     _bcAdmRenderStatus();
@@ -11309,6 +11763,21 @@
     _bcAdmRenderAud();
     _bcAdmEstimate();
   }
+  // Галочка «Пуш об обновлении»: к bcId дописывается _wn<id> — тап по пушу, колокольчик и автопоказ
+  // откроют окно «Что нового» вместо карточки. После первой настоящей отправки галочка замерзает:
+  // повтор с другим bcId задвоил бы рассылку (сервер узнаёт повтор только по тому же bcId).
+  function _bcAdmRenderWn() {
+    const box = document.getElementById('bc-wn');
+    if (!box) return;
+    const d = _bcDraftGet();
+    if (!_wnLive() && !d.wn) { box.innerHTML = ''; return; }
+    box.innerHTML = `<label class="bc-wn-row${d.tried ? ' is-locked' : ''}"><input type="checkbox" id="bc-wn-cb"${d.wn ? ' checked' : ''}${d.tried ? ' disabled' : ''} onchange="adminBcWn(this.checked)"><span><b>🎁 ${escHtml(t('bc.adm.wn'))}</b><small>${escHtml(t('bc.adm.wnTip'))}</small></span></label>`;
+  }
+  function adminBcWn(on) {
+    const d = _bcDraftGet();
+    if (!d.tried) { d.wn = on === true; _bcDraftSave(); }
+    _bcAdmRenderWn();
+  }
   function _bcAudText(a) {
     if (!a) return '—';
     if (a.type === 'paid') return t('bc.adm.audPaid');
@@ -11401,6 +11870,7 @@
   }
   // Попап целиком — ровно как у ученицы (флаг «показано» не трогаем)
   function adminBcPreviewFull() {
+    if (_bcDraftGet().wn && _wnLive()) { kmWhatsNewOpen('settings'); return; }   // пуш откроет окно «Что нового» — его и показываем
     const b = _bcDraftAsBc();
     b.ts = Date.now();
     kmShowBroadcastPopup(b, { img: _bcLocalImg });
@@ -11445,7 +11915,7 @@
     const e = _bcEstimate(v.aud);
     const est = (!e || e.paidUnknown) ? t('bc.adm.confirmNoEst')
       : (e.lite ? t('bc.adm.confirmEstLite', { n: e.students }) : t('bc.adm.confirmEst', { n: e.students, d: e.devices }));
-    return t('bc.adm.confirm', { title: _bcClip(v.title, 60), aud: _bcAudText(v.aud), est });
+    return t('bc.adm.confirm', { title: _bcClip(v.title, 60), aud: _bcAudText(v.aud), est }) + (_bcDraftGet().wn ? '\n\n🎁 ' + t('bc.adm.wn') : '');
   }
   function _bcFbUser() { try { return (typeof _auth !== 'undefined' && _auth && _auth.currentUser) || null; } catch (_) { return null; } }
   // «Тест себе» (test:true — только на устройства Мади, в базу ничего) и «Отправить»
@@ -11462,6 +11932,10 @@
     const fbUser = _bcFbUser();
     if (!fbUser || typeof fbUser.getIdToken !== 'function') { _bcSetStatus('err', t('bc.adm.errSession')); return; }
     const bcId = _bcEnsureId();
+    const dSend = _bcDraftGet();
+    const wnId = bcId + '_wn' + KM_WN.id;
+    const sendId = (dSend.wn && KM_BC_ID_RE.test(wnId)) ? wnId : bcId;
+    if (!test && !dSend.tried) { dSend.tried = true; _bcDraftSave(); _bcAdmRenderWn(); }
     _bcSending = true;
     _bcBusyUi(true);
     let res = null, status = 0, fail = '';
@@ -11477,7 +11951,7 @@
           const r = await fetch(KM_BC_URL, {
             method: 'POST',
             headers: { 'Authorization': 'Bearer ' + idToken, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pin: v.pin, bcId, title: v.title, text: v.text, img: v.img, aud: v.aud, test }),
+            body: JSON.stringify({ pin: v.pin, bcId: sendId, title: v.title, text: v.text, img: v.img, aud: v.aud, test }),
             signal: ctl ? ctl.signal : undefined
           });
           status = Number(r && r.status) || 0;
@@ -11736,9 +12210,12 @@
     { key: 'blossom', get name() { return t('s2.theme.blossom'); }, a: '#EEC1DF', b: '#E3FB9E' },
     { key: 'lime',    get name() { return t('s2.theme.lime'); },    a: '#494949', b: '#C3FA4E' },
     { key: 'sky',     get name() { return t('s2.theme.sky'); },     a: '#A0D3F7', b: '#F7EDC0' },
-    { key: 'mono',    get name() { return t('s2.theme.mono'); },    a: '#2B2B2B', b: '#F5F5F5' }
+    { key: 'mono',    get name() { return t('s2.theme.mono'); },    a: '#2B2B2B', b: '#F5F5F5' },
+    // Для мужской аудитории (07.12.2026): цвета флага Кореи и «Огонь» (пламя: красный → оранжевый → янтарь)
+    { key: 'korea',   get name() { return t('s2.theme.korea'); },   a: '#0F2A5C', b: '#C8102E' },
+    { key: 'fire',    get name() { return t('s2.theme.fire'); },    a: '#C81E0F', b: '#FFB23E' }
   ];
-  function setColorTheme(key) {
+  function setColorTheme(key, quiet) {
     if (!COLOR_THEMES.some(t => t.key === key)) return;
     const s = getSettings();
     s.colorTheme = key;
@@ -11750,7 +12227,7 @@
     document.querySelectorAll('#settings-card .theme-swatch-wrap').forEach(b =>
       b.classList.toggle('active', b.dataset.theme === key));
     const theme = COLOR_THEMES.find(th => th.key === key);
-    toast(t('ui.135',{name: theme ? theme.name : ''}), 'var(--berry)');
+    if (!quiet) toast(t('ui.135',{name: theme ? theme.name : ''}), 'var(--berry)');   // quiet — окно «Что нового» (z 1200 над тостом)
   }
   // Ночь для авто-тёмной темы: с 20:00 до 08:00
   function isNightTime() {
@@ -11819,7 +12296,8 @@
     if (s.darkAuto && !_darkAutoTimer) _darkAutoTimer = setInterval(applySettings, 60000);
     if (!s.darkAuto && _darkAutoTimer) { clearInterval(_darkAutoTimer); _darkAutoTimer = null; }
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#121212' : '#FFFAF6');
+    // Цвет строки состояния: «Корея» в тёмной — ночной синий фон (--linen темы), остальные — графит
+    if (meta) meta.setAttribute('content', dark ? (s.colorTheme === 'korea' ? '#0D1322' : '#121212') : '#FFFAF6');
   }
   function renderSettingsCard() {
     const slot = document.getElementById('settings-card');
@@ -11900,6 +12378,8 @@
           <a class="art-link" href="/study-in-korea/"><span class="art-ico" aria-hidden="true">🎓</span><span class="art-t">${t('art.study')}</span></a>
         </div>
       </div>`,
+      // «Что нового» — открыть окно обновления снова (пока выпуск свежий, KM_WN.until)
+      ...(_wnLive() ? [row('🎁', t('wn.set'), t('wn.set.sub'), chev, "document.getElementById('settings-modal')?.remove(); kmWhatsNewOpen('settings')")] : []),
       row('🌸', t('set.intro'), t('set.intro.sub'), chev, 'startOnboardingTour()'),
       row('🧭', t('set.tour'), t('set.tour.sub'), chev, 'startAppTour()'),
       row('🎯', t('set.goal'), t('set.goal.sub'), chev, 'openDailyGoalSettings()'),
@@ -12208,6 +12688,7 @@
     try { renderIosInstall(); } catch (e) { console.warn('[ios-install]', e); }
     applyAvatar(UStore.get('avatar'));
     updateGameSourceUI();
+    try { _wnKick(); } catch (_) {}   // «Что нового»: вернувшимся — один раз после обновления
   }
 
   // ── СЛОВА УРОКА 1 · 한글 ──
@@ -12346,7 +12827,7 @@
     { ko:'시계',   ru:'часы', ru_uz:'soat',      emoji:'🕐' },
     { ko:'책',     ru:'книга', ru_uz:'kitob',     emoji:'📕' },
     { ko:'공책',   ru:'тетрадь', ru_uz:'daftar',   emoji:'📓' },
-    { ko:'책상',   ru:'стол', ru_uz:'stol',      emoji:'🪑' },
+    { ko:'책상',   ru:'стол', ru_uz:'stol',      emoji:'🌸' },
     { ko:'의자',   ru:'стул', ru_uz:'stul',      emoji:'💺' },
     { ko:'가방',   ru:'рюкзак', ru_uz:'ryukzak',    emoji:'🎒' },
     { ko:'연필',   ru:'карандаш', ru_uz:'qalam',  emoji:'✏️' },
@@ -14224,7 +14705,10 @@
   // ── Классификаторы слов для игр (какой контент годится для какой механики) ──
   function _koLen(ko) { return [...String(ko || '')].length; }                            // символы (вкл. пробелы/знаки)
   function _koSyl(ko) { return [...String(ko || '').replace(/[\s?!.,~·]/g, '')].length; } // только слоги
-  function _wHasEmoji(w) { return !!w && !!w.emoji && w.emoji !== '🌸'; }                  // есть «настоящее» эмодзи (для «Подбери картинку»)
+  function _wHasEmoji(w) { return !!w && !!w.emoji && w.emoji !== '🌸' && !/[\u{1F1E6}-\u{1F1FF}]/u.test(w.emoji); }   // есть «настоящее» эмодзи (для «Подбери картинку»); флаги на Windows видны буквами — не картинка
+  // Значок «откуда сохранено» (💌 «Учимся вместе», 🐻 «Разговор», 📖 словарь, 📚 чтение, 🎵 K-Pop) — пометка,
+  // а не картинка слова: в игровом пуле такие слова идут как слова без картинки (🌸)
+  function _wPicEmoji(w) { return (w && w.emoji && !['together', 'talk', 'dict', 'reading', 'kpop'].includes(w.source)) ? w.emoji : '🌸'; }
   function _wShort(w)   { const k = String((w && w.ko) || ''); return !/\s/.test(k) && _koSyl(k) >= 1 && _koSyl(k) <= 6; } // одно короткое слово (память)
   function _wCompact(w) { const k = String((w && w.ko) || ''); return !/\s/.test(k) && _koSyl(k) >= 2 && _koSyl(k) <= 5; } // сборка из слогов
   function _wForChoice(w) { return _koLen((w && w.ko) || '') <= 16; }                      // влезает в карточку-вариант (слово или короткая фраза)
@@ -14236,7 +14720,8 @@
   // Вторая половина класса: в словарике бывают записи с НЕкорейским ko (грамматика
   // «-고자 = -기 위해(서)», пары «가다 ↔ 오다», русские запросы из ИИ-словаря) — в
   // игровой пул пускаем только чистый корейский ko; в самом словарике всё остаётся.
-  function _gameGloss(ru) { return String(ru || '').split(/[→↔|]/)[0].trim(); }
+  // Пометки-предупреждения «⚠️» в глоссах словаря — для ученицы в словарике, не для вариантов игры
+  function _gameGloss(ru) { return String(ru || '').split(/[→↔|]/)[0].replace(/\s*\u26A0\uFE0F?/g, '').trim(); }
   function _wGameClean(w) { return !!(w && w.ko && _SS_KO_OK.test(String(w.ko).trim()) && _gameGloss(w.ru)); }
   function ssGameWords(maxRank) {
     const out = [];
@@ -14267,7 +14752,7 @@
   function myWordsGamePool() { return myWordsPoolRaw().filter(_wGameClean); }
   function gameWordPool() {
     if (gameSource() === 'mine') {
-      const mine = myWordsGamePool().map(w => ({ ko: w.ko, ru: wGloss(w), translit: w.translit || '', emoji: w.emoji || '🌸', example: '' }));
+      const mine = myWordsGamePool().map(w => ({ ko: w.ko, ru: wGloss(w), translit: w.translit || '', emoji: _wPicEmoji(w), example: '' }));
       if (mine.length >= 4) return mine;
     }
     return _lessonsWordPool();
@@ -14279,11 +14764,14 @@
     const forceAll = admin || hardcoreOn();
     const rank = userLevelRank();              // -1 = уровень не выбран
     const seen = new Set(); const out = [];
+    // Ключ без пробелов и знаков: «안녕하세요» и «안녕하세요?» звучат одинаково — второй такой
+    // вариант в «На слух» / «Переводе» был бы неотличимым «неверным» ответом.
+    const twinKey = ko => String(ko).replace(/[\s?!.,~]/g, '');
     const add = w => {
-      if (!w || !w.ko || !w.ru || seen.has(w.ko)) return;
+      if (!w || !w.ko || !w.ru || seen.has(twinKey(w.ko))) return;
       if (!_wGameClean(w)) return; // не-корейский ko (грамматика «-고자 = …», «가다 ↔ 오다», кириллица) — не для игр
-      seen.add(w.ko);
-      out.push({ ko: w.ko, ru: wGloss(w) || w.ru, translit: w.translit || '', emoji: w.emoji || '🌸', example: w.example || '' });   // глосс — на языке интерфейса
+      seen.add(twinKey(w.ko));
+      out.push({ ko: w.ko, ru: wGloss(w) || w.ru, translit: w.translit || '', emoji: _wPicEmoji(w), example: w.example || '' });   // глосс — на языке интерфейса
     };
     // 1) Слова уроков: целиком из модулей ≤ выбранного уровня + реально пройденные уроки прочих модулей.
     Object.keys(LESSON_MODULES).forEach(mid => {
@@ -14343,7 +14831,8 @@
   }
   // Кол-во раундов растёт с числом пройденных уроков (+1 за урок, максимум +6)
   function scaledRounds(base) {
-    return base + Math.min(getLessonProgress().completed.length, 6);
+    // по всем модулям: раньше считался только открытый сейчас модуль
+    return base + Math.min(totalLessonsCompleted(), 6);
   }
   // Словарь урока в виде текста (поддерживает массив {ko,ru} и строку)
   function vocabPreviewText(v) {
@@ -15348,7 +15837,7 @@
           ] },
         { kind:'words', eyebrow:'СЛОВА', eyebrow_uz:'SOʻZLAR', title:'В комнате', title_uz:'Xonada',
           items:[
-            {ko:'책상', ru:'стол', ru_uz:'stol', emoji:'🪑'}, {ko:'침대', ru:'кровать', ru_uz:'karavot', emoji:'🛏️'},
+            {ko:'책상', ru:'стол', ru_uz:'stol', emoji:'🌸'}, {ko:'침대', ru:'кровать', ru_uz:'karavot', emoji:'🛏️'},
             {ko:'창문', ru:'окно', ru_uz:'deraza', emoji:'🪟'}, {ko:'컴퓨터', ru:'компьютер', ru_uz:'kompyuter', emoji:'💻'},
             {ko:'고양이', ru:'кошка', ru_uz:'mushuk', emoji:'🐱'}, {ko:'강아지', ru:'собака', ru_uz:'it', emoji:'🐶'}
           ] },
@@ -35587,7 +36076,7 @@
       const r = 16;
       const preX = cornerX - r * dir;
       const postY = cornerY + r;
-      paths += `<path d="M ${startX} ${startY} L ${preX} ${cornerY} Q ${cornerX} ${cornerY} ${cornerX} ${postY} L ${cornerX} ${endY}" fill="none" stroke="#F2A6AE" stroke-width="4.5" stroke-dasharray="11 9" stroke-linecap="round"/>`;
+      paths += `<path d="M ${startX} ${startY} L ${preX} ${cornerY} Q ${cornerX} ${cornerY} ${cornerX} ${postY} L ${cornerX} ${endY}" fill="none" stroke="#F2A6AE" style="stroke:var(--path-dash, #F2A6AE)" stroke-width="4.5" stroke-dasharray="11 9" stroke-linecap="round"/>`;
     }
 
     // Tiles
@@ -37099,7 +37588,7 @@
     { id:'games-1',  icon:'🎮', title:'Первая игра',            desc:'Запусти любую мини-игру',              xp:10,  cat:'games', check: s => totalGamePlays(s) >= 1 },
     { id:'games-10', icon:'🎯', title:'10 игр',                 desc:'Сыграй 10 раз в любые игры',           xp:35,  cat:'games', check: s => totalGamePlays(s) >= 10 },
     { id:'games-50', icon:'🏆', title:'50 игр',                 desc:'Сыграй 50 раз',                        xp:140, cat:'games', check: s => totalGamePlays(s) >= 50 },
-    { id:'games-all', icon:'🌟', title:'Попробовала всё',       desc:'Запусти каждую из 9 игр',              xp:90,  cat:'games', check: s => ['flashcards','match','memory','listen','translate','build','numbers','sentence','kpop'].every(g => (s.gamePlays||{})[g] >= 1) },
+    { id:'games-all', icon:'🌟', title:'Попробовала всё',       desc:'Запусти каждую из 9 игр',              xp:90,  cat:'games', check: s => ['flashcards','match','memory','listen','translate','build','numbers','sentence','kpop'].every(g => _gamePlayedOnce(s, g)) },
     // Perfect rounds
     { id:'perfect-match',     icon:'🖼️', title:'Картинка-чемпион',    desc:'5/5 в «Подбери картинку»',         xp:25, cat:'perfect', check: s => (s.perfectGames||{}).match },
     { id:'perfect-memory',    icon:'🃏', title:'Идеальная память',    desc:'Память без штрафа за лишние ходы', xp:50, cat:'perfect', check: s => (s.perfectGames||{}).memory },
@@ -37208,7 +37697,7 @@
     const s = stats, id = a.id;
     const num = parseInt(id.split('-').pop(), 10);
     if (id === 'games-all') {
-      const cur = ['flashcards','match','memory','listen','translate','build','numbers','sentence','kpop'].filter(g => (s.gamePlays || {})[g] >= 1).length;
+      const cur = ['flashcards','match','memory','listen','translate','build','numbers','sentence','kpop'].filter(g => _gamePlayedOnce(s, g)).length;
       return { cur, target: 9 };
     }
     if (id.startsWith('streak-')) return { cur: s.daysEntered || 0, target: num };
@@ -37477,6 +37966,11 @@
     }
     return streak;
   }
+  // Игра хоть раз сыграна — обычной партией или хардкор-партией (ключ hc_<игра>)
+  function _gamePlayedOnce(s, g) {
+    const gp = (s && s.gamePlays) || {};
+    return ((gp[g] || 0) + (gp['hc_' + g] || 0)) >= 1;
+  }
   function recordGamePlay(key, score, total) {
     if (!key) return;
     stats.gamePlays[key] = (stats.gamePlays[key] || 0) + 1;
@@ -37647,7 +38141,7 @@
       'time-':   () => t('ach.u.min', { cur: s.minutesSpent, target: a.id.split('-')[1] }),
       'lesson-': () => t('ach.u.lessons', { cur: s.lessons, target: a.id.split('-')[1] }),
       'games-':  () => a.id === 'games-all'
-        ? t('ach.u.gamesAll', { cur: ['flashcards','match','memory','listen','translate','build','numbers','sentence','kpop'].filter(g => (s.gamePlays||{})[g] >= 1).length })
+        ? t('ach.u.gamesAll', { cur: ['flashcards','match','memory','listen','translate','build','numbers','sentence','kpop'].filter(g => _gamePlayedOnce(s, g)).length })
         : t('ach.u.games', { cur: totalGamePlays(s), target: a.id.split('-')[1] }),
       'vocab-':  () => t('ach.u.vocab', { cur: s.words, target: a.id.split('-')[1] }),
       'hangul-tap-':   () => t('ach.u.syl', { cur: s.hangulSyllables, target: a.id.replace('hangul-tap-','') }),
@@ -37789,6 +38283,8 @@
   function addXp(n, label) {
     const prevLevel = getLevel(stats.xp);
     stats.xp += n;
+    // Идёт игра — копим XP партии: на финише показываем полную сумму (за ответы + бонус)
+    if (document.body && document.body.classList.contains('game-open')) _gameRunXp = (_gameRunXp || 0) + n;
     // Track XP per day for the weekly profile chart (keep ~30 most recent days).
     const tday = todayIsoDate();
     if (!stats.xpByDay || typeof stats.xpByDay !== 'object') stats.xpByDay = {};
@@ -38103,13 +38599,33 @@
   }
 
   // ── Best score tracker ──
+  // a лучше b? Сначала доля верных, при равенстве — более длинная партия: после 4/4
+  // результат 12/12 тоже рекорд. Старые записи-числа понимаем как долю.
+  function _bestRatio(v) {
+    if (v && typeof v === 'object') return v.total > 0 ? (Number(v.score) || 0) / v.total : 0;
+    return Number(v) || 0;
+  }
+  // Марафон K-Pop (kpop_m, kpop_listen_m): рекорд — число верных, при равенстве — меньше ответов (ошибок)
+  function _bestByScore(k) { return /^kpop(_listen)?_m$/.test(String(k || '')); }
+  function _bestBetter(a, b, key) {
+    if (a == null) return false;
+    if (b == null) return true;
+    if (_bestByScore(key)) {
+      const sa = Number(a && a.score) || 0, sb = Number(b && b.score) || 0;
+      if (sa !== sb) return sa > sb;
+      return ((a && a.total) || 0) < ((b && b.total) || 0);
+    }
+    const ra = _bestRatio(a), rb = _bestRatio(b);
+    if (ra !== rb) return ra > rb;
+    return ((a && a.total) || 0) > ((b && b.total) || 0);
+  }
   const Best = {
     get(k) { return UStore.get('bestScores', {})[k] || null; },
     save(k, score, total) {
       const all = UStore.get('bestScores', {});
       const prev = all[k];
-      const ratio = score / total;
-      const isNew = !prev || ratio > (prev.score / prev.total);
+      // 0 верных — не рекорд (иначе первая неудачная партия получала «Новый рекорд» и «🏆 0/5» на карточке)
+      const isNew = score > 0 && _bestBetter({ score, total }, prev, k);
       if (isNew) {
         all[k] = { score, total, date: Date.now() };
         UStore.set('bestScores', all);
@@ -38123,8 +38639,12 @@
       const key = el.dataset.gameKey;
       const best = Best.get(key);
       const slot = el.querySelector('.best-score');
-      if (slot) slot.textContent = best ? `🏆 ${best.score}/${best.total}` : t('games.notPlayed');
+      if (slot) {
+        slot.textContent = best ? `🏆 ${best.score}/${best.total}` : t('games.notPlayed');
+        slot.classList.toggle('is-none', !best);   // экран «Игры» v2 (08.12.2026) прячет «Ещё не играли» — рекорд появится после игры
+      }
     });
+    try { syncPlanBadges(); } catch (_) {}
   }
 
   // ── Избранные игры: звезда на карточке, любимые «всплывают» в верхнюю секцию ──
@@ -42352,7 +42872,9 @@
     const icon = saved
       ? '<i class="fa-solid fa-heart" style="color:var(--coral);"></i>'
       : '<i class="fa-regular fa-heart" style="color:var(--hush);"></i>';
-    const esc = s => String(s||'').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    // jsStr экранирует и \\, и &, и переводы строк: слово с «&#39;» или «\\» из «Моих слов»
+    // больше не ломает onclick и не исполняется как код (XSS 12.2026)
+    const esc = jsStr;
     return `<button
       onclick="event.stopPropagation(); toggleMyWord('${esc(ko)}','${esc(ru)}','${esc(translit)}','${esc(emoji)}','${esc(source)}', this, '${esc(type||'word')}')"
       aria-label="${t('ui.489')}"
@@ -42362,6 +42884,21 @@
   }
 
   // ── Game shell (full-screen page) ──
+  // Таймеры «следующий раунд» переживали закрытие: закрыла игру сразу после ответа —
+  // через секунду она открывалась снова, а на последнем раунде ещё и засчитывалась
+  // партия с XP. gameLater(fn, ms, id) — тот же setTimeout, но колбэк молча пропускается,
+  // если страницу закрыли (closeGameModal повышает «эпоху» id) или её уже нет в DOM.
+  // var, а не let: addXp/closeGameModal могут вызвать раньше, чем дойдёт до этой строки.
+  var _gameEpochs = {};
+  var _gameRunXp = 0;   // XP за ответы текущей партии — на финише показываем полную сумму
+  function gameLater(fn, ms, id) {
+    const gid = id || 'game-modal';
+    const ep = (_gameEpochs || {})[gid] || 0;
+    return setTimeout(() => {
+      if (((_gameEpochs || {})[gid] || 0) !== ep || !document.getElementById(gid)) return;
+      fn();
+    }, ms);
+  }
   function gameModal(html, opts) {
     const id = (opts && opts.id) || 'game-modal';
     const existing = document.getElementById(id);
@@ -42370,7 +42907,7 @@
     // interaction (memory game, picking a tile, etc.).
     if (existing) {
       const card = existing.querySelector('.game-page-card');
-      if (card) { card.innerHTML = html; return existing; }
+      if (card) { card.innerHTML = html; tagInteractive(card); return existing; }
     }
     const m = document.createElement('div');
     m.className = 'game-page';
@@ -42378,15 +42915,21 @@
     m.innerHTML = `<div class="game-page-scroll"><div class="game-page-card">${html}</div></div>`;
     document.body.appendChild(m);
     document.body.classList.add('game-open');
+    tagInteractive(m);   // варианты-карточки (div с onclick) получают фокус и Enter/Space, как кнопки
     return m;
   }
   function closeGameModal(id='game-modal') {
-    document.getElementById(id)?.remove();
+    const page = document.getElementById(id);
+    if (!_gameEpochs) _gameEpochs = {};
+    _gameEpochs[id] = (_gameEpochs[id] || 0) + 1;   // отложенные «следующий раунд» этой страницы больше не сработают
+    // Озвучка слова/строки не должна звучать после выхода из игры
+    if (page && ['game-modal', 'flash-modal', 'topik-drill-modal', 'leveltest-modal'].includes(id)) { try { stopSpeech(); } catch (_) {} }
+    page?.remove();
     // Закрыли флешкарты раньше конца сессии — «разминка» A2 не завершена штатно,
     // не даём коллбэку просочиться в следующую, не связанную с ним сессию.
     if (id === 'flash-modal') _warmupDoneCallback = null;
     // Drop the body flag only once no game/flashcard page remains open.
-    if (!document.querySelector('.game-page')) document.body.classList.remove('game-open');
+    if (!document.querySelector('.game-page')) { document.body.classList.remove('game-open'); _gameRunXp = 0; }
   }
   // Кнопка «Дальше →» для квиз-игр: после НЕВЕРНОГО ответа не гоним авто-таймаут
   // (ученица не успевала прочитать разбор — отзыв 09.07), ждём осознанный клик.
@@ -42437,8 +42980,18 @@
     el.style.transition = `width ${HC_ROUND_SEC}s linear`;
     el.style.width = '0%';
   }
-  function gameFinish(score, total, label, gameKey, replayFn) {
+  // opts.custom — партия на своём наборе (урок, «Мои слова», TOPIK): партию считаем, но без
+  //   рекорда и «идеальной игры» основной игры (4 своих слова — не рекорд «На слух»).
+  // opts.extraHtml — блок конкретной игры под плитками (лимит бесплатных партий и т.п.).
+  // opts.bestKey — свой ключ рекорда (режимы K-Pop: kpop_listen, kpop_m…); null — без рекорда.
+  function gameFinish(score, total, label, gameKey, replayFn, opts) {
+    const o = opts || {};
+    const custom = !!o.custom;
+    const bestKey = Object.prototype.hasOwnProperty.call(o, 'bestKey') ? o.bestKey : gameKey;
     const pct = Math.round((score / total) * 100);
+    // XP за ответы уже начислен по ходу партии — до финишного addXp запоминаем его,
+    // чтобы показать полную сумму, а не только финишный бонус (решение владельца 08.12.2026)
+    const runXp = Math.max(0, Math.round(_gameRunXp || 0));
     // ФАЗА E1: «игра дня» — ×2 XP, отмечаем дату для квеста «сыграй в игру дня» (A3)
     const isGameOfDay = !!gameKey && dashGameKey(gameKey) === todayGameKey();
     const xp = score * 8 * (isGameOfDay ? 2 : 1);
@@ -42453,16 +43006,18 @@
         UStore.set('stats', stats);
       }
     }
-    if (gameKey) recordGamePlay(gameKey, score, total);
+    if (gameKey) recordGamePlay(gameKey, custom ? 0 : score, custom ? 0 : total);
     if (replayFn) setLastGame(label || t('s7.game.fallback'), replayFn + '()'); // remember for the Home "Продолжить" chip
-    const isNew = gameKey ? Best.save(gameKey, score, total) : false;
-    const prevBest = gameKey ? Best.get(gameKey) : null;
+    const isNew = (bestKey && !custom) ? Best.save(bestKey, score, total) : false;
+    const prevBest = (bestKey && !custom) ? Best.get(bestKey) : null;
+    const totalXp = runXp + xp;
+    _gameRunXp = 0;   // «Ещё раз» начинает счёт заново (квестовые XP из recordGamePlay сюда не идут)
     // Celebrate after the modal paints: haptic + confetti for a record or a strong run.
     setTimeout(() => {
       try { if (navigator.vibrate) navigator.vibrate(isNew ? [18, 40, 30] : (pct >= 80 ? 24 : 10)); } catch (_) {}
       if ((isNew || pct >= 80) && typeof spawnConfetti === 'function') { try { spawnConfetti(); } catch (_) {} }
     }, 70);
-    const msg = pct >= 80 ? '와 정말 잘했어! 🌟' : pct >= 50 ? t('game.msgGood') : t('game.msgTry');
+    const msg = pct >= 80 ? t('game.msgGreat') : pct >= 50 ? t('game.msgGood') : t('game.msgTry');
     const replayBtn = replayFn ? `<button onclick="${replayFn}()" class="btn btn-rose btn-block" style="margin-top:16px;">${t('ui.491')}</button>` : '';
     return `
       <div style="text-align:center; padding: 8px 0;">
@@ -42475,33 +43030,54 @@
         <div style="display:grid; grid-template-columns: repeat(3,1fr); gap:8px; margin-top:18px;">
           <div class="card card-padded" style="text-align:center; padding:12px 6px;"><div class="display" style="font-size:18px; color:var(--berry);">${score}</div><div style="font-size:10px; color:var(--soft);">${t('ui.493')}</div></div>
           <div class="card card-padded" style="text-align:center; padding:12px 6px;"><div class="display" style="font-size:18px; color:var(--berry);">${total}</div><div style="font-size:10px; color:var(--soft);">${t('ui.494')}</div></div>
-          <div class="card card-padded" style="text-align:center; padding:12px 6px;"><div class="display" style="font-size:18px; color:var(--gold-ink);">+${xp}</div><div style="font-size:10px; color:var(--soft);">XP</div></div>
+          <div class="card card-padded" style="text-align:center; padding:12px 6px;"><div class="display" style="font-size:18px; color:var(--gold-ink);">+${totalXp}</div><div style="font-size:10px; color:var(--soft);">XP</div></div>
         </div>
+        ${runXp > 0 ? `<div style="font-size:11.5px; color:var(--soft); margin-top:8px;">${t('game.xpSplit', { a: runXp, b: xp })}</div>` : ''}
+        ${o.extraHtml || ''}
         ${replayBtn}
         <button onclick="closeGameModal(); switchScreen('games', true); syncBestScoreCards();" class="btn btn-ghost btn-block" style="margin-top:8px;">${t('ui.041')}</button>
       </div>
     `;
   }
   function shuffleArr(a) { const arr = a.slice(); for (let i = arr.length-1; i > 0; i--) { const j = Math.floor(Math.random()*(i+1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
+  // Вариант-«ловушка» не должен оказаться вторым верным ответом (12.2026):
+  //  · то же на слух — «안녕하세요» и «안녕하세요?» (знаки и пробелы не звучат);
+  //  · то же слово в другой форме — 좋아해요 / 좋아하다 (сравниваем основу без окончаний);
+  //  · тот же смысл — «еда» и «рис/еда» (общий кусок перевода).
+  function _koSoundKey(s) { return String(s || '').replace(/[\s?!.,~…·'"()]/g, ''); }
+  function _koStem(s) { return _koSoundKey(s).replace(/(합니다|해요|하다|이에요|예요|다|요)$/, ''); }
+  function _ruParts(s) { return String(s || '').toLowerCase().split(/[\/,;|()]+/).map(x => x.trim()).filter(Boolean); }
+  function _koClash(a, b) { const ka = _koSoundKey(a), kb = _koSoundKey(b); return ka === kb || (_koStem(a).length >= 1 && _koStem(a) === _koStem(b)); }
+  // Задание «Быстрого перевода» без подсказок-ответов в скобках: «июнь (6월)» → «июнь»
+  function _trPrompt(ru) { const s = String(ru || '').replace(/\s*\([^)]*[가-힣\d][^)]*\)/g, '').trim(); return s || String(ru || ''); }
+  function _ruClash(a, b) { const pb = new Set(_ruParts(b)); return _ruParts(a).some(x => pb.has(x)); }
 
   // ── Game 1: Match Picture (Подбери картинку) ──
   let matchData = [];
   let matchScore = 0, matchRound = 0, matchTotal = 5, matchPool = [];
   function startMatch() {
-    // «Подбери картинку» работает по эмодзи: берём слова с настоящим эмодзи, а если их мало — весь пул.
+    // «Подбери картинку» работает по эмодзи: нужно хотя бы 4 РАЗНЫЕ картинки — иначе раунды
+    // вырождаются (одна-две плитки). Свои слова без картинок → честно берём слова уроков.
+    const distinct = arr => new Set(arr.map(w => w.emoji)).size;
     let pool = gameWordPool(); let emo = pool.filter(_wHasEmoji);
-    if (emo.length < 4 && gameSource() === 'mine') {
-      // Игра различает ответы по эмодзи: без 4 разных картинок в сохранённых она
-      // выродится (все плитки 🌸 «правильные») — честно берём слова уроков.
+    if (distinct(emo) < 4 && gameSource() === 'mine') {
       toast(t('games.src.matchFallback'));
       pool = _lessonsWordPool(); emo = pool.filter(_wHasEmoji);
     }
-    matchData = (emo.length >= 4 ? emo : pool).map(w => ({ word:w.ko, emoji:w.emoji||'🌸', meaning:_gameGloss(w.ru) }));
+    // Значок, которым помечены 3+ слова (🔢 у чисел, 📅 у месяцев и дней), картинкой слова не
+    // объясняет — такие слова в эту игру не берём (если без них остаётся 4+ разных картинок)
+    const freq = {};
+    emo.forEach(w => { freq[w.emoji] = (freq[w.emoji] || 0) + 1; });
+    const clear = emo.filter(w => freq[w.emoji] < 3);
+    if (distinct(clear) >= 4) emo = clear;
+    if (distinct(emo) < 4) { toast(t('ui.019')); return; }
+    matchData = emo.map(w => ({ word:w.ko, emoji:w.emoji, meaning:_gameGloss(wGloss(w) || w.ru) }));
     matchTotal = Math.min(scaledRounds(5), matchData.length);
     matchScore = 0; matchRound = 0;
     matchPool = shuffleArr(matchData).slice(0, matchTotal);
     renderMatch();
   }
+  let matchChoices = [];
   function renderMatch() {
     if (matchRound >= matchTotal) { gameModal(gameFinish(matchScore, matchTotal, t('games.c.match'), 'match', 'startMatch')); return; }
     const correct = matchPool[matchRound];
@@ -42516,47 +43092,65 @@
       wrong.push(p);
       if (wrong.length >= 3) break;
     }
-    const choices = shuffleArr([correct, ...wrong]);
+    matchChoices = shuffleArr([correct, ...wrong]);
+    // Сначала звук, перевод — после ответа (решение владельца 08.12.2026). Первые 2 урока
+    // перевод виден сразу: новичку без него слово ещё не на что опереть.
+    const glossNow = totalLessonsCompleted() < 2;
+    const soundOn = typeof getSettings !== 'function' || getSettings().sound;
+    // Плитки выбираются по НОМЕРУ (pickMatch(this, i)), а не по эмодзи в onclick: «картинка» из
+    // «Моих слов» — произвольная строка, в атрибуте она ломала разметку и могла исполниться (XSS).
     gameModal(`
       ${gameHeader(t('s7.g.matchTitle'), t('s7.g.matchSub'), matchRound, matchTotal)}
       <div style="text-align:center; margin-bottom:18px; position:relative; padding-top:6px;">
+        <button type="button" class="match-say" onclick="playSyllable('${jsStr(correct.word)}', this)" aria-label="${t('ui.222')}" title="${t('ui.222')}"><i class="fa-solid fa-volume-up" aria-hidden="true"></i></button>
         ${wordHeartBtn(correct.word, correct.meaning, '', correct.emoji || '🌸', 'match')}
         <div style="font-size:11px; color:var(--soft); letter-spacing:.16em;">${t('ui.495')}</div>
         <div class="ko" style="font-size:46px; font-weight:800; color:var(--berry); margin-top:6px; line-height:1;">${escHtml(correct.word)}</div>
-        <div style="font-size:13px; color:var(--coral); margin-top:4px; font-style:italic;">«${escHtml(correct.meaning)}»</div>
+        <div id="match-gloss" style="font-size:13px; color:var(--coral); margin-top:4px; font-style:italic;${glossNow ? '' : ' visibility:hidden;'}">«${escHtml(correct.meaning)}»</div>
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-        ${choices.map(c => `
-          <div onclick="pickMatch(this, '${c.emoji}', '${correct.emoji}')" class="card card-press" style="aspect-ratio:1; display:flex; align-items:center; justify-content:center; font-size:54px; cursor:pointer; position:relative;">${c.emoji}</div>
+        ${matchChoices.map((c, i) => `
+          <div onclick="pickMatch(this, ${i})" data-i="${i}" class="card card-press" style="aspect-ratio:1; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:54px; cursor:pointer; position:relative;">${escHtml(c.emoji)}<span class="match-cap" hidden>${escHtml(c.meaning)}</span></div>
         `).join('')}
       </div>
       <div style="text-align:center; font-size:11px; color:var(--soft); margin-top:14px;">${t('ui.496')}</div>
     `);
+    // озвучиваем слово сразу (кнопка 🔊 — повтор); звук выключен — слово просто читаем
+    if (soundOn) gameLater(() => playSyllable(correct.word, document.querySelector('#game-modal .match-say')), 300);
   }
-  function pickMatch(el, picked, correct) {
-    const sibs = el.parentElement.children;
+  function pickMatch(el, i) {
+    const grid = el && el.parentElement;
+    if (!grid || grid.dataset.done) return;   // второй ответ (двойной тап, Enter) не считаем
+    const correct = matchPool[matchRound];
+    const c = matchChoices[i];
+    if (!correct || !c) return;
+    grid.dataset.done = '1';
+    const sibs = grid.children;
     for (const s of sibs) s.style.pointerEvents = 'none';
-    if (picked === correct) {
+    // После ответа: перевод слова и подписи под всеми картинками — видно, что есть что
+    const g = document.getElementById('match-gloss'); if (g) g.style.visibility = 'visible';
+    grid.querySelectorAll('.match-cap').forEach(x => { x.hidden = false; });
+    if (c.emoji === correct.emoji) {
       el.style.background = 'rgba(132,196,116,.22)';
       el.style.borderColor = 'var(--ok-ink)';
       el.classList.add('quiz-correct-pop');
       matchScore++;
       addXp(8);
-      const word = matchPool[matchRound] && matchPool[matchRound].word;
-      if (word) recordWordSeen(word);
-      setTimeout(() => { matchRound++; renderMatch(); }, 700);
+      recordWordSeen(correct.word);
+      gameLater(() => { matchRound++; renderMatch(); }, 1400);
     } else {
       el.style.background = 'var(--bad-bg)';
       el.style.borderColor = 'var(--bad-line)';
       el.classList.add('quiz-wrong-shake');
-      // highlight correct
       for (const s of sibs) {
-        if (s.textContent.trim() === correct) {
+        const sc = matchChoices[+s.dataset.i];
+        if (sc && sc.emoji === correct.emoji) {
           s.style.background = 'rgba(132,196,116,.22)';
           s.style.borderColor = 'var(--ok-ink)';
         }
       }
-      setTimeout(() => { matchRound++; renderMatch(); }, 1100);
+      // ошибка — ждём «Дальше»: успеть прочитать подписи и верный ответ
+      quizNextButton(() => { matchRound++; renderMatch(); });
     }
   }
 
@@ -42568,7 +43162,7 @@
   let buildScore = 0, buildRound = 0, buildTotal = 5, buildPool = [], buildPicked = [], buildTiles = [];
   function startBuild(customList) {
     buildCustom = Array.isArray(customList) && customList.length ? customList : null;
-    buildData = (buildCustom || gameWordPool()).filter(_wCompact).map(w => ({ word:w.ko, meaning:_gameGloss(w.ru) }));
+    buildData = (buildCustom || gameWordPool()).filter(_wCompact).map(w => ({ word:w.ko, meaning:_gameGloss(wGloss(w) || w.ru) }));
     if (buildData.length < 2) { toast(t('ui.019')); return; }
     buildTotal = Math.min(scaledRounds(5), buildData.length);
     buildScore = 0; buildRound = 0;
@@ -42577,7 +43171,7 @@
   }
   function replayBuildCustom() { startBuild(buildCustom); }
   function renderBuild() {
-    if (buildRound >= buildTotal) { gameModal(gameFinish(buildScore, buildTotal, t('games.c.build'), hardcoreOn() ? 'hc_build' : 'build', buildCustom ? 'replayBuildCustom' : 'startBuild')); return; }
+    if (buildRound >= buildTotal) { gameModal(gameFinish(buildScore, buildTotal, t('games.c.build'), hardcoreOn() ? 'hc_build' : 'build', buildCustom ? 'replayBuildCustom' : 'startBuild', { custom: !!buildCustom })); return; }
     const item = buildPool[buildRound];
     const tiles = item.word.split('');
     // Add 1-2 distractor syllables
@@ -42641,7 +43235,7 @@
       addXp(12);
       if (why) why.innerHTML = `<span class="ko" style="color:var(--ok-ink); font-weight:800; font-size:17px;">정답!</span> <span class="ko" style="color:var(--berry); font-weight:700;">${escHtml(item.word)}</span> — ${escHtml(item.meaning)} ✨`;
       try { if (typeof getSettings !== 'function' || getSettings().sound) playSyllable(item.word); } catch (_) {}
-      setTimeout(() => { buildRound++; renderBuild(); }, 1600);
+      gameLater(() => { buildRound++; renderBuild(); }, 1600);
     } else {
       // разбор прямо в модалке (как «почему» у Частиц): что собрала и как правильно,
       // и только по кнопке «Дальше» — идём к следующему слову (отзыв 09.07).
@@ -42656,8 +43250,11 @@
   let listenCustom = null;
   let listenScore = 0, listenRound = 0, listenTotal = 5, listenPool = [];
   function startListen(customList) {
+    // Игра — только на слух: при выключенной озвучке ответы были бы наугад (и шли в рекорд)
+    if (typeof getSettings === 'function' && !getSettings().sound) { toast(t('audio.soundOff'), 'var(--berry)'); return; }
+    if (!ttsProxyEnabled() && !('speechSynthesis' in window)) { toast(t('ui.000')); return; }
     listenCustom = Array.isArray(customList) && customList.length ? customList : null;
-    listenData = (listenCustom || gameWordPool()).filter(_wForChoice).map(w => ({ word:w.ko, meaning:_gameGloss(w.ru) }));
+    listenData = (listenCustom || gameWordPool()).filter(_wForChoice).map(w => ({ word:w.ko, meaning:_gameGloss(wGloss(w) || w.ru) }));
     if (listenData.length < 4) { toast(t('ui.019')); return; }
     listenTotal = Math.min(scaledRounds(5), listenData.length);
     listenScore = 0; listenRound = 0;
@@ -42666,9 +43263,20 @@
   }
   function replayListenCustom() { startListen(listenCustom); }
   function renderListen() {
-    if (listenRound >= listenTotal) { gameModal(gameFinish(listenScore, listenTotal, t('games.c.listen'), hardcoreOn() ? 'hc_listen' : 'listen', listenCustom ? 'replayListenCustom' : 'startListen')); return; }
+    if (listenRound >= listenTotal) { gameModal(gameFinish(listenScore, listenTotal, t('games.c.listen'), hardcoreOn() ? 'hc_listen' : 'listen', listenCustom ? 'replayListenCustom' : 'startListen', { custom: !!listenCustom })); return; }
     const correct = listenPool[listenRound];
-    const wrong = shuffleArr(listenData.filter(p => p.word !== correct.word)).slice(0, 3);
+    const others = shuffleArr(listenData.filter(p => p.word !== correct.word));
+    const wrong = [];
+    for (const p of others) {
+      if (_koClash(p.word, correct.word) || wrong.some(w => _koClash(p.word, w.word))) continue;
+      wrong.push(p); if (wrong.length >= 3) break;
+    }
+    // маленький свой набор: добираем до 4 вариантов, исключая только «то же на слух»
+    for (const p of others) {
+      if (wrong.length >= 3) break;
+      if (wrong.includes(p) || _koSoundKey(p.word) === _koSoundKey(correct.word)) continue;
+      wrong.push(p);
+    }
     const choices = shuffleArr([correct, ...wrong]);
     gameModal(`
       ${gameHeader(t('s7.g.listenTitle'), t('s7.g.listenSub'), listenRound, listenTotal, null, hardcoreOn())}
@@ -42690,7 +43298,7 @@
       <div style="text-align:center; font-size:11px; color:var(--soft); margin-top:14px;">${t('ui.504')}</div>
     `);
     // auto-play once
-    setTimeout(() => playSyllable(correct.word, null), 350);
+    gameLater(() => playSyllable(correct.word, null), 350);
   }
   function pickListen(el, picked, correct) {
     const sibs = el.parentElement.children;
@@ -42702,7 +43310,7 @@
       listenScore++;
       addXp(10);
       recordWordSeen(correct);
-      setTimeout(() => { listenRound++; renderListen(); }, 700);
+      gameLater(() => { listenRound++; renderListen(); }, 700);
     } else {
       el.style.background = 'var(--bad-bg)';
       el.style.borderColor = 'var(--bad-line)';
@@ -42713,126 +43321,775 @@
           s.style.borderColor = 'var(--ok-ink)';
         }
       }
-      setTimeout(() => { listenRound++; renderListen(); }, 1200);
+      gameLater(() => { listenRound++; renderListen(); }, 1200);
     }
   }
 
   // ── Game 4: K-Pop Fill ──
+  // Строки K-Pop Fill (12.2026): 57 прежних исправлены (неточные цитаты → «по мотивам», один
+  // верный вариант, без подсказки частицей) + новые песни. kind: quote — короткая точная цитата,
+  // inspired — своя учебная фраза на тему песни (не текст песни). Переводы: translation/blankRu/gram
+  // + _en/_uz/_kk (skLoc); tr — транскрипция ответа кириллицей (en/uz — trLoc сам латиницей).
   const kpopData = [
-    { artist:'IU', song:'Through the Night', line:'이 밤 그날의 ___', blank:'반딧불을', options:['반딧불을','별빛을','꽃잎을','햇살을'], translation:'В эту ночь — ___ того дня', blankRu:'светлячков' },
-    { artist:'BTS', song:'Spring Day', line:'보고 싶다 이렇게 ___ 하니까', blank:'말하니까', options:['말하니까','울리니까','웃으니까','오니까'], translation:'Скучаю по тебе, раз так ___', blankRu:'говорю' },
-    { artist:'BLACKPINK', song:'How You Like That', line:'뱉은 말은 ___ 못 가져', blank:'담아', options:['담아','내어','주어','말해'], translation:'Сказанные слова не ___ обратно', blankRu:'забрать' },
-    { artist:'NewJeans', song:'Ditto', line:'I got nothin\'  ___ 너', blank:'없이', options:['없이','함께','그냥','속에'], translation:'У меня ничего нет ___ тебя', blankRu:'без' },
-    { artist:'TWICE', song:'What is Love?', line:'사랑이 뭘까 ___ 궁금해', blank:'정말', options:['정말','조금','매일','계속'], translation:'Что такое любовь? ___ интересно', blankRu:'правда' },
-    { artist:'BTS', song:'Dynamite', line:'Cause I, I, I\'m in the ___', blank:'스타라이트', options:['스타라이트','문라이트','선샤인','드림'], translation:'Я в свете ___', blankRu:'звёзд' },
-    { artist:'PSY', song:'Gangnam Style', line:'오빤 강남 ___', blank:'스타일', options:['스타일','노래','거리','멋'], translation:'Оппа — каннамский ___', blankRu:'стиль' },
-    { artist:'BIGBANG', song:'Lies (거짓말)', line:'___ 거짓말 거짓말', blank:'거짓말', options:['거짓말','사랑해','미안해','안녕'], translation:'___, ложь, ложь', blankRu:'ложь' },
-    { artist:'IU', song:'Good Day (좋은 날)', line:'나는요 오빠가 ___', blank:'좋은걸', options:['좋은걸','미운걸','싫은걸','슬픈걸'], translation:'Мне ведь оппа ___', blankRu:'нравится' },
-    { artist:'Girls’ Generation', song:'Genie (소원을 말해봐)', line:'___ 말해봐', blank:'소원을', options:['소원을','이름을','노래를','진실을'], translation:'Скажи своё ___', blankRu:'желание' },
-    { artist:'BTS', song:'DNA', line:'우리 만남은 수학의 ___', blank:'공식', options:['공식','문제','정답','숫자'], translation:'Наша встреча — математическая ___', blankRu:'формула' },
-    { artist:'BTS', song:'Boy With Luv (작은 것들을 위한 시)', line:'모든 게 ___', blank:'궁금해', options:['궁금해','좋아해','신기해','생각해'], translation:'Мне всё ___', blankRu:'любопытно' },
-    { artist:'Red Velvet', song:'Red Flavor (빨간 맛)', line:'빨간 ___ 궁금해 honey', blank:'맛', options:['맛','색','꽃','말'], translation:'Красный ___, мне интересно, honey', blankRu:'вкус' },
-    { artist:'NewJeans', song:'Hype Boy', line:'난 너만 ___', blank:'원해', options:['원해','몰라','봤어','줄래'], translation:'Я только тебя ___', blankRu:'хочу' },
-    { artist:'IVE', song:'LOVE DIVE', line:'숨 참고 love ___', blank:'다이브', options:['다이브','드라이브','라이브','하이파이브'], translation:'Задержи дыхание — love ___', blankRu:'дайв (нырок)' },
-    { artist:'TWICE', song:'Feel Special', line:'나는 다시 ___', blank:'특별해져', options:['특별해져','행복해져','슬퍼져','예뻐져'], translation:'Я снова становлюсь ___', blankRu:'особенной' },
-    { artist:'TWICE', song:'Cheer Up', line:'좀 더 힘을 ___', blank:'내', options:['내','써','줘','놔'], translation:'Ещё немного — ___ силы (соберись!)', blankRu:'соберись' },
-    { artist:'2NE1', song:'I Am the Best (내가 제일 잘 나가)', line:'내가 제일 ___', blank:'잘나가', options:['잘나가','잘몰라','잘자요','잘해요'], translation:'Я самая ___', blankRu:'крутая' },
-    { artist:'EXO', song:'Growl (으르렁)', line:'나 ___ 으르렁 대', blank:'으르렁', options:['으르렁','두근두근','반짝반짝','살랑살랑'], translation:'Я ___ (рычу) на тебя', blankRu:'р-р-р' },
-    { artist:'BIGBANG', song:'Fantastic Baby', line:'다 같이 ___ 춘다', blank:'춤을', options:['춤을','꿈을','밥을','맘을'], translation:'Все вместе танцуем ___', blankRu:'танец' },
-    { artist:'Girls’ Generation', song:'Gee', line:'너무 반짝반짝 눈이 ___', blank:'부셔', options:['부셔','감아','예뻐','커져'], translation:'Так сверкает, что глаза ___', blankRu:'слепит' },
-    { artist:'IU', song:'Celebrity', line:'넌 내 ___', blank:'셀러브리티', options:['셀러브리티','멜로디','에너지','판타지'], translation:'Ты моя ___', blankRu:'знаменитость' },
-    { artist:'Wonder Girls', song:'Tell Me', line:'어서 ___', blank:'말해줘', options:['말해줘','웃어줘','안아줘','보여줘'], translation:'Скорее ___', blankRu:'скажи мне' },
-    { artist:'SEVENTEEN', song:'Very Nice (아주 NICE)', line:'아주 ___', blank:'나이스', options:['나이스','프리티','해피','스마일'], translation:'Очень ___', blankRu:'найс (классно)' },
-    { artist:'(G)I-DLE', song:'Queencard (퀸카)', line:'I’m a ___', blank:'퀸카', options:['퀸카','스타','천사','공주'], translation:'Я — ___', blankRu:'королева (квинка)' },
-    { artist:'BLACKPINK', song:'As If It’s Your Last (마지막처럼)', line:'___처럼', blank:'마지막', options:['마지막','처음','어제','내일'], translation:'Как в ___ раз', blankRu:'последний' },
-    { artist:'Zico', song:'Any Song (아무노래)', line:'아무 ___나 일단 틀어', blank:'노래', options:['노래','영화','음식','사진'], translation:'Включи пока любую ___', blankRu:'песню' },
-    // Ниже — собственные предложения со словом из названия песни (не цитаты текстов): повод — трек, слово — из его названия/темы.
-    { artist:'BTS', song:'Spring Day (봄날)', line:'따뜻한 ___이 오면 꽃이 펴요', blank:'봄날', options:['봄날','겨울밤','여름비','가을바람'], translation:'Когда приходит тёплый ___, расцветают цветы', blankRu:'весенний день' },
-    { artist:'BTS', song:'Blood Sweat & Tears (피 땀 눈물)', line:'운동하면 ___이 나요', blank:'땀', options:['땀','눈','꿈','별'], translation:'Когда занимаешься спортом, выступает ___', blankRu:'пот' },
-    { artist:'BTS', song:'Mikrokosmos (소우주)', line:'밤하늘에 ___이 반짝반짝 빛나요', blank:'별', options:['별','꽃','비','눈'], translation:'В ночном небе мерцают ___', blankRu:'звёзды' },
-    { artist:'BTS', song:'Butter (버터)', line:'빵에 ___를 발라 먹어요', blank:'버터', options:['버터','소금','우유','물'], translation:'Я мажу на хлеб ___', blankRu:'масло' },
-    { artist:'BTS', song:'Boy With Luv (작은 것들을 위한 시)', line:'책에서 아름다운 ___를 읽었어요', blank:'시', options:['시','집','길','옷'], translation:'Я прочитала в книге красивое ___', blankRu:'стихотворение' },
-    { artist:'BTS', song:'Fake Love', line:'그 드라마는 ___ 이야기예요', blank:'사랑', options:['사랑','요리','축구','시험'], translation:'Эта дорама — история про ___', blankRu:'любовь' },
-    { artist:'BTS', song:'Yet To Come', line:'꿈을 이루는 ___를 상상해요', blank:'미래', options:['미래','과거','어제','아침'], translation:'Я представляю ___, где мечты сбываются', blankRu:'будущее' },
-    { artist:'BTS', song:'Life Goes On', line:'힘든 날에도 ___은 계속돼요', blank:'삶', options:['삶','꿈','밤','비'], translation:'Даже в трудные дни ___ продолжается', blankRu:'жизнь' },
-    { artist:'Stray Kids', song:'God’s Menu (神메뉴)', line:'식당에서 ___를 보고 음식을 골라요', blank:'메뉴', options:['메뉴','지도','표','책'], translation:'В ресторане смотрю ___ и выбираю еду', blankRu:'меню' },
-    { artist:'Stray Kids', song:'Thunderous (소리꾼)', line:'큰 ___가 들려서 깜짝 놀랐어요', blank:'소리', options:['소리','냄새','빛','맛'], translation:'Я вздрогнула, услышав громкий ___', blankRu:'звук' },
-    { artist:'Stray Kids', song:'Back Door', line:'열쇠로 ___을 열어요', blank:'문', options:['문','발','비','귀'], translation:'Открываю ключом ___', blankRu:'дверь' },
-    { artist:'Stray Kids', song:'S-Class (특)', line:'생일은 나에게 정말 ___한 날이에요', blank:'특별', options:['특별','복잡','조용','위험'], translation:'День рождения для меня по-настоящему ___ день', blankRu:'особенный' },
-    { artist:'Stray Kids', song:'MANIAC', line:'저는 K-pop ___예요. 매일 들어요', blank:'마니아', options:['마니아','선생님','학생','손님'], translation:'Я ___ K-pop. Слушаю каждый день', blankRu:'фанат' },
-    { artist:'Stray Kids', song:'VENOM', line:'뱀은 ___이 있어서 위험해요', blank:'독', options:['독','털','귀','꿈'], translation:'У змеи есть ___, поэтому она опасна', blankRu:'яд' },
-    { artist:'Stray Kids', song:'Case 143', line:'“143”은 “사랑해”를 숫자로 쓴 ___예요', blank:'암호', options:['암호','노래','선물','요리'], translation:'«143» — это «я люблю тебя», записанное цифрами ___', blankRu:'шифр' },
-    { artist:'Stray Kids', song:'Hellevator', line:'높은 건물에서 ___를 타요', blank:'엘리베이터', options:['엘리베이터','자전거','비행기','지하철'], translation:'В высоком здании еду на ___', blankRu:'лифте' },
-    { artist:'Stray Kids', song:'Lose My Breath', line:'계단을 뛰어 올라가서 ___이 차요', blank:'숨', options:['숨','키','발','눈'], translation:'Взбежала по лестнице — перехватило ___', blankRu:'дыхание' },
-    { artist:'Stray Kids', song:'Levanter', line:'오늘은 ___이 많이 불어요', blank:'바람', options:['바람','비','눈','해'], translation:'Сегодня сильно дует ___', blankRu:'ветер' },
-    { artist:'TXT', song:'Crown (어느날 머리에서 뿔이 자랐다)', line:'사슴 머리에는 ___이 있어요', blank:'뿔', options:['뿔','꼬리','날개','수염'], translation:'У оленя на голове ___', blankRu:'рога' },
-    { artist:'aespa', song:'Supernova', line:'___에는 별과 행성이 많아요', blank:'우주', options:['우주','바다','도시','숲'], translation:'В ___ много звёзд и планет', blankRu:'космосе' },
-    { artist:'ITZY', song:'DALLA DALLA (달라달라)', line:'저와 친구는 취향이 전혀 ___요', blank:'달라', options:['달라','같아','좋아','나빠'], translation:'У меня с подругой вкусы совсем ___', blankRu:'разные' },
-    { artist:'SEVENTEEN', song:'God of Music', line:'저는 ___을 들으면서 공부해요', blank:'음악', options:['음악','영화','뉴스','소리'], translation:'Я учусь, слушая ___', blankRu:'музыку' },
-    { artist:'BLACKPINK', song:'Ice Cream', line:'여름에는 시원한 ___을 먹어요', blank:'아이스크림', options:['아이스크림','국','김치','밥'], translation:'Летом ем холодное ___', blankRu:'мороженое' },
-    { artist:'TWICE', song:'Cheer Up', line:'시험 보는 친구에게 “___!”라고 말해요', blank:'힘내', options:['힘내','안녕','고마워','미안해'], translation:'Другу перед экзаменом говорю «___!»', blankRu:'держись' },
-    { artist:'NewJeans', song:'Super Shy', line:'낯을 가려서 처음 만난 사람 앞에서 ___요', blank:'부끄러워', options:['부끄러워','맛있어','시원해','뜨거워'], translation:'Я стесняюсь, поэтому при первой встрече мне ___', blankRu:'неловко' },
-    { artist:'IU', song:'Good Day (좋은 날)', line:'시험을 잘 봐서 오늘은 ___ 날이에요', blank:'좋은', options:['좋은','나쁜','추운','느린'], translation:'Я хорошо сдала экзамен, и сегодня ___ день', blankRu:'хороший' },
-    { artist:'PSY', song:'Gangnam Style (강남스타일)', line:'서울에서 ___은 유명한 지역이에요', blank:'강남', options:['강남','제주','부산','대구'], translation:'В Сеуле ___ — известный район', blankRu:'Каннам' },
-    { artist:'BIGBANG', song:'Haru Haru (하루하루)', line:'___는 24시간이에요', blank:'하루', options:['하루','일주일','한 달','일 년'], translation:'___ — это 24 часа', blankRu:'день (сутки)' },
-    { artist:'Red Velvet', song:'Red Flavor (빨간 맛)', line:'딸기는 ___색이에요', blank:'빨간', options:['빨간','파란','노란','하얀'], translation:'Клубника ___ цвета', blankRu:'красного' },
-    { artist:'Jungkook', song:'Seven', line:'일주일에는 ___ 개의 요일이 있어요', blank:'일곱', options:['일곱','다섯','여섯','여덟'], translation:'В неделе ___ дней', blankRu:'семь' }
+    { artist:'IU', song:'Through the Night', songKo:'밤편지', kind:'quote', line:'이 밤 그날의 반딧불을 당신의 창 가까이 ___', blank:'보낼게요', options:['먹을게요','씻을게요','보낼게요','닫을게요'], tr:'понэльккеё', translation:'Этой ночью я ___ светлячков того дня поближе к твоему окну', translation_en:'Tonight I ___ the fireflies of that day close to your window', translation_uz:'Bu kecha oʻsha kungi yaltiroq qoʻngʻizlarni derazangga yaqin ___', translation_kk:'Бүгін түнде сол күнгі жарқырауық қоңыздарды терезеңе жақын ___', blankRu:'пошлю', blankRu_en:'will send', blankRu_uz:'yuboraman', blankRu_kk:'жіберемін', gram:'-(으)ㄹ게요 — «я сделаю» (обещание собеседнику)', gram_en:'-(으)ㄹ게요 — \'I will\' (a promise to the listener)', gram_uz:'-(으)ㄹ게요 — «qilaman» (suhbatdoshga soʻz berish)', gram_kk:'-(으)ㄹ게요 — «істеймін» (әңгімелесушіге уәде)' },
+    { artist:'BTS', song:'Spring Day', songKo:'봄날', kind:'inspired', line:'친구가 멀리 이사 가서 정말 ___', blank:'보고 싶어요', options:['보고 싶어요','씻고 싶어요','팔고 싶어요','앉고 싶어요'], tr:'пого сипхоё', translation:'Подруга переехала далеко, и я очень по ней ___', translation_en:'My friend moved far away, and I really ___ them', translation_uz:'Doʻstim uzoqqa koʻchib ketdi, uni juda ___', translation_kk:'Досым алысқа көшіп кетті, оны қатты ___', blankRu:'скучаю', blankRu_en:'miss', blankRu_uz:'sogʻindim', blankRu_kk:'сағындым', gram:'보고 싶다 — «скучать» (досл. «хочу увидеть»)', gram_en:'보고 싶다 — \'to miss someone\' (lit. \'want to see\')', gram_uz:'보고 싶다 — «sogʻinmoq» (soʻzma-soʻz «koʻrgim keladi»)', gram_kk:'보고 싶다 — «сағыну» (сөзбе-сөз «көргім келеді»)' },
+    { artist:'BLACKPINK', song:'How You Like That', kind:'inspired', line:'이 옷 ___? 어제 샀어요', blank:'어때요', options:['몇 살이에요','누구예요','몇 시예요','어때요'], tr:'оттэё', translation:'___ эта одежда? Купила вчера', translation_en:'___ these clothes? I bought them yesterday', translation_uz:'Bu kiyim ___? Kecha sotib oldim', translation_kk:'Бұл киім ___? Кеше сатып алдым', blankRu:'Как вам', blankRu_en:'How do you like', blankRu_uz:'qalay', blankRu_kk:'қалай', gram:'어때요? — «как? как вам?» (от 어떻다)', gram_en:'어때요? — \'how is it? how do you like it?\' (from 어떻다)', gram_uz:'어때요? — «qalay? sizga yoqdimi?» (어떻다 soʻzidan)', gram_kk:'어때요? — «қалай? ұнай ма?» (어떻다 сөзінен)' },
+    { artist:'NewJeans', song:'Ditto', kind:'inspired', line:'너 ___ 하루도 못 살아', blank:'없이', options:['위에','없이','속에','뒤에'], tr:'опсси', translation:'Я и дня не проживу ___ тебя', translation_en:'I can\'t live a single day ___ you', translation_uz:'___ bir kun ham yasholmayman', translation_kk:'___ бір күн де өмір сүре алмаймын', blankRu:'без', blankRu_en:'without', blankRu_uz:'Sensiz', blankRu_kk:'Сенсіз', gram:'N 없이 — «без N»', gram_en:'N 없이 — \'without N\'', gram_uz:'N 없이 — «N-siz»', gram_kk:'N 없이 — «N-сыз / -сіз»' },
+    { artist:'TWICE', song:'What is Love?', kind:'inspired', line:'사랑이 ___? 누군가를 좋아하는 마음이에요', blank:'뭐예요', options:['언제예요','뭐예요','몇 시예요','어디예요'], tr:'мвоэё', translation:'___ такое любовь? — Это чувство, когда тебе кто-то нравится', translation_en:'___ love? — It\'s the feeling of liking someone', translation_uz:'Sevgi ___? — Bu kimnidir yoqtirish tuygʻusi', translation_kk:'Махаббат ___? — Бұл біреуді ұнату сезімі', blankRu:'Что', blankRu_en:'What is', blankRu_uz:'nima', blankRu_kk:'деген не', gram:'뭐예요? — «что это?» (뭐 — «что»)', gram_en:'뭐예요? — \'what is it?\' (뭐 — \'what\')', gram_uz:'뭐예요? — «bu nima?» (뭐 — «nima»)', gram_kk:'뭐예요? — «бұл не?» (뭐 — «не»)' },
+    { artist:'BTS', song:'Dynamite', kind:'inspired', line:'밤하늘에 ___ 터져서 정말 예뻤어요', blank:'불꽃이', options:['우유가','숙제가','의자가','불꽃이'], tr:'пульккочхи', translation:'В ночном небе взрывался ___ — было очень красиво', translation_en:'___ burst in the night sky — it was so pretty', translation_uz:'Tungi osmonda ___ otildi — juda chiroyli edi', translation_kk:'Түнгі аспанда ___ атылды — өте әдемі болды', blankRu:'салют', blankRu_en:'Fireworks', blankRu_uz:'salyut', blankRu_kk:'отшашу', gram:'불꽃 — «фейерверк, искры»; 터지다 — «взрываться»', gram_en:'불꽃 — \'fireworks, sparks\'; 터지다 — \'to burst\'', gram_uz:'불꽃 — «salyut, uchqun»; 터지다 — «portlamoq»', gram_kk:'불꽃 — «отшашу, ұшқын»; 터지다 — «жарылу»' },
+    { artist:'PSY', song:'Gangnam Style', songKo:'강남스타일', kind:'inspired', line:'우리 ___는 저보다 세 살 많아요', blank:'오빠', options:['오빠','손자','할머니','아기'], tr:'оппа', translation:'Мой ___ на три года старше меня', translation_en:'My ___ is three years older than me', translation_uz:'___ mendan uch yosh katta', translation_kk:'___ менен үш жас үлкен', blankRu:'старший брат', blankRu_en:'big brother', blankRu_uz:'Akam', blankRu_kk:'Ағам', gram:'오빠 — «старший брат» (так говорит девушка); так же девушка зовёт старшего друга или парня', gram_en:'오빠 — \'older brother\' (said by a girl); a girl also calls an older male friend or boyfriend this', gram_uz:'오빠 — qizning «akasi»; qiz oʻzidan katta yigit doʻstini ham shunday chaqiradi', gram_kk:'오빠 — қыздың «ағасы»; қыз өзінен үлкен жігіт досын да солай атайды' },
+    { artist:'BIGBANG', song:'Lies', songKo:'거짓말', kind:'inspired', line:'피노키오가 ___ 하면 코가 길어져요', blank:'거짓말을', options:['운동을','요리를','거짓말을','숙제를'], tr:'коджинмарыль', translation:'Когда Пиноккио ___, у него вырастает нос', translation_en:'When Pinocchio ___, his nose grows', translation_uz:'Pinokkio ___ gapirsa, burni uzayadi', translation_kk:'Пиноккио ___ айтса, мұрны ұзарады', blankRu:'врёт', blankRu_en:'lies', blankRu_uz:'yolgʻon', blankRu_kk:'өтірік', gram:'거짓말(을) 하다 — «врать»; 거짓말 читается [거진말]', gram_en:'거짓말(을) 하다 — \'to lie\'; 거짓말 is pronounced [거진말]', gram_uz:'거짓말(을) 하다 — «yolgʻon gapirmoq»; [거진말] deb oʻqiladi', gram_kk:'거짓말(을) 하다 — «өтірік айту»; [거진말] деп оқылады' },
+    { artist:'IU', song:'Good Day', songKo:'좋은 날', kind:'quote', line:'나는요 오빠가 좋은걸 ___', blank:'어떡해', options:['누구야','몇 시야','어디야','어떡해'], tr:'оттокхэ', translation:'Мне ведь нравится оппа — ___?', translation_en:'I like oppa, so ___?', translation_uz:'Menga oppa yoqadi-da, ___?', translation_kk:'Маған оппа ұнайды ғой, ___?', blankRu:'что же делать', blankRu_en:'what can I do', blankRu_uz:'nima qilay', blankRu_kk:'не істеймін', gram:'어떡해 — «что же делать?» (сокращение от 어떻게 해)', gram_en:'어떡해 — \'what do I do?\' (short for 어떻게 해)', gram_uz:'어떡해 — «nima qilay?» (어떻게 해 ifodasining qisqasi)', gram_kk:'어떡해 — «не істеймін?» (어떻게 해 қысқартылған түрі)' },
+    { artist:'Girls’ Generation', song:'Genie', songKo:'소원을 말해봐', kind:'inspired', line:'제 ___은 한국에 가는 거예요', blank:'소원', options:['책상','연필','소원','양말'], tr:'совон', translation:'Моё ___ — поехать в Корею', translation_en:'My ___ is to go to Korea', translation_uz:'Mening ___ — Koreyaga borish', translation_kk:'Менің ___ — Кореяға бару', blankRu:'желание', blankRu_en:'wish', blankRu_uz:'orzuim', blankRu_kk:'арманым', gram:'-는 거예요 — «(это) то, что…»: 가는 거예요 — «это поехать»', gram_en:'-는 거예요 — \'it is (doing)…\': 가는 거예요 — \'is to go\'', gram_uz:'-는 거예요 — «…ish»: 가는 거예요 — «borish»', gram_kk:'-는 거예요 — «…у»: 가는 거예요 — «бару»' },
+    { artist:'BTS', song:'DNA', kind:'quote', line:'우리 만남은 ___ 공식', blank:'수학의', options:['우산의','수학의','의자의','양말의'], tr:'сухаге', translation:'Наша встреча — ___ формула', translation_en:'Our meeting is a ___ formula', translation_uz:'Bizning uchrashuvimiz — ___ formulasi', translation_kk:'Біздің кездесуіміз — ___ формуласы', blankRu:'математическая', blankRu_en:'math', blankRu_uz:'matematika', blankRu_kk:'математика', gram:'N의 — «чей / чего» (как родительный падеж); 의 здесь читается [에]', gram_en:'N의 — \'of N, N’s\'; 의 here is pronounced [에]', gram_uz:'N의 — qaratqich «-ning»; 의 bu yerda [에] deb oʻqiladi', gram_kk:'N의 — ілік септік «-ның/-нің»; 의 мұнда [에] деп оқылады' },
+    { artist:'BTS', song:'Boy With Luv', songKo:'작은 것들을 위한 시', kind:'quote', line:'모든 게 ___', blank:'궁금해', options:['궁금해','가르쳐','먹어','앉아'], tr:'кунгымэ', translation:'Мне ___ всё', translation_en:'I\'m ___ about everything', translation_uz:'Menga hamma narsa ___', translation_kk:'Маған бәрі ___', blankRu:'интересно', blankRu_en:'curious', blankRu_uz:'qiziq', blankRu_kk:'қызық', gram:'궁금하다 — «интересно, хочется узнать»', gram_en:'궁금하다 — \'to be curious, to wonder\'', gram_uz:'궁금하다 — «qiziq, bilgim keladi»', gram_kk:'궁금하다 — «қызық, білгім келеді»' },
+    { artist:'Red Velvet', song:'Red Flavor', songKo:'빨간 맛', kind:'inspired', line:'이 사탕은 사과 ___이 나요', blank:'맛', options:['책','손','맛','문'], tr:'мат', translation:'У этой конфеты яблочный ___', translation_en:'This candy has an apple ___', translation_uz:'Bu konfetning ___ olmaga oʻxshaydi', translation_kk:'Бұл кәмпиттің ___ алмадай', blankRu:'вкус', blankRu_en:'flavor', blankRu_uz:'mazasi', blankRu_kk:'дәмі', gram:'N 맛이 나다 — «иметь вкус N»', gram_en:'N 맛이 나다 — \'to taste like N\'', gram_uz:'N 맛이 나다 — «N mazasi bor»', gram_kk:'N 맛이 나다 — «N дәмі бар»' },
+    { artist:'NewJeans', song:'Hype Boy', kind:'inspired', line:'저는 생일 선물로 새 신발을 ___', blank:'받고 싶어요', options:['받고 싶어요','먹고 싶어요','읽고 싶어요','마시고 싶어요'], tr:'паткко сипхоё', translation:'На день рождения я ___ новую обувь', translation_en:'For my birthday, I ___ new shoes', translation_uz:'Tugʻilgan kunimga yangi poyabzal ___', translation_kk:'Туған күніме жаңа аяқ киім ___', blankRu:'хочу получить', blankRu_en:'want to get', blankRu_uz:'xohlayman', blankRu_kk:'қалаймын', gram:'-고 싶다 — «хотеть (сделать)»: 받다 «получать» → 받고 싶어요 «хочу получить»', gram_en:'-고 싶다 — \'to want to (do)\': 받다 \'to receive\' → 받고 싶어요 \'I want to get\'', gram_uz:'-고 싶다 — «…gim keladi»: 받다 «olmoq» → 받고 싶어요 «olgim keladi»', gram_kk:'-고 싶다 — «…гім келеді»: 받다 «алу» → 받고 싶어요 «алғым келеді»' },
+    { artist:'IVE', song:'LOVE DIVE', kind:'quote', line:'숨 ___ love dive', blank:'참고', options:['씻고','먹고','팔고','참고'], tr:'чхамкко', translation:'___ дыхание — love dive', translation_en:'___ my breath — love dive', translation_uz:'Nafasni ___ — love dive', translation_kk:'Демді ___ — love dive', blankRu:'Задержав', blankRu_en:'Holding', blankRu_uz:'ushlab', blankRu_kk:'ұстап', gram:'숨(을) 참다 — «задержать дыхание»; -고 — «и (затем)»', gram_en:'숨(을) 참다 — \'to hold one’s breath\'; -고 — \'and (then)\'', gram_uz:'숨(을) 참다 — «nafasni ushlamoq»; -고 — «va, keyin»', gram_kk:'숨(을) 참다 — «демді ұстау»; -고 — «және, сосын»' },
+    { artist:'TWICE', song:'Feel Special', kind:'inspired', line:'친구를 만나면 기분이 ___', blank:'좋아져요', options:['짜져요','좋아져요','길어져요','넓어져요'], tr:'чоаджоё', translation:'Когда встречаюсь с друзьями, настроение ___', translation_en:'When I meet my friends, my mood ___', translation_uz:'Doʻstlarim bilan uchrashsam, kayfiyatim ___', translation_kk:'Достарыммен кездессем, көңіл-күйім ___', blankRu:'улучшается', blankRu_en:'gets better', blankRu_uz:'koʻtariladi', blankRu_kk:'көтеріледі', gram:'-아/어지다 — «становиться»: 좋다 → 좋아지다', gram_en:'-아/어지다 — \'to become\': 좋다 → 좋아지다', gram_uz:'-아/어지다 — «boʻlib qolmoq»: 좋다 → 좋아지다', gram_kk:'-아/어지다 — «болып кету»: 좋다 → 좋아지다' },
+    { artist:'TWICE', song:'Cheer Up', kind:'quote', line:'좀 더 힘을 ___', blank:'내', options:['씻어','내','팔아','닫아'], tr:'нэ', translation:'Ну же, ещё немного — ___!', translation_en:'Come on, ___ just a little more!', translation_uz:'Qani, yana biroz ___!', translation_kk:'Ал, тағы біраз ___!', blankRu:'соберись с силами', blankRu_en:'hang in there', blankRu_uz:'bardam boʻl', blankRu_kk:'күш сал', gram:'힘(을) 내다 — «собраться с силами»; 힘내! — «держись!»', gram_en:'힘(을) 내다 — \'to find strength\'; 힘내! — \'hang in there!\'', gram_uz:'힘(을) 내다 — «kuch yigʻmoq»; 힘내! — «bardam boʻl!»', gram_kk:'힘(을) 내다 — «күш жинау»; 힘내! — «қайратты бол!»' },
+    { artist:'2NE1', song:'I Am the Best', songKo:'내가 제일 잘 나가', kind:'inspired', line:'우리 반에서 제가 노래를 제일 ___', blank:'잘해요', options:['청소해요','운전해요','요리해요','잘해요'], tr:'чарэё', translation:'В нашем классе я пою ___ всех', translation_en:'In our class, I sing ___ of all', translation_uz:'Sinfimizda men hammadan ___ kuylayman', translation_kk:'Сыныбымызда мен бәрінен ___ ән саламын', blankRu:'лучше', blankRu_en:'the best', blankRu_uz:'yaxshi', blankRu_kk:'жақсы', gram:'N을/를 잘하다 — «хорошо уметь что-то»; 제일 — «больше всех, самый»', gram_en:'N을/를 잘하다 — \'to be good at N\'; 제일 — \'the most\'', gram_uz:'N을/를 잘하다 — «N ni yaxshi qilmoq»; 제일 — «eng»', gram_kk:'N을/를 잘하다 — «N-ді жақсы істеу»; 제일 — «ең»' },
+    { artist:'EXO', song:'Growl', songKo:'으르렁', kind:'inspired', line:'사자가 화가 나서 ___거려요', blank:'으르렁', options:['으르렁','반짝','살랑','보글'], tr:'ырырон', translation:'Лев злится и ___', translation_en:'The lion is angry and ___', translation_uz:'Sherning jahli chiqib, ___', translation_kk:'Арыстан ашуланып, ___', blankRu:'рычит', blankRu_en:'growls', blankRu_uz:'irillayapti', blankRu_kk:'ырылдап тұр', gram:'-거리다 — повторяющийся звук или движение: 으르렁거리다 — «рычать»', gram_en:'-거리다 — a repeated sound or movement: 으르렁거리다 — \'to growl\'', gram_uz:'-거리다 — takrorlanuvchi tovush yoki harakat: 으르렁거리다 — «irillamoq»', gram_kk:'-거리다 — қайталанатын дыбыс не қимыл: 으르렁거리다 — «ырылдау»' },
+    { artist:'BIGBANG', song:'Fantastic Baby', kind:'inspired', line:'파티에서 친구들과 신나게 춤을 ___', blank:'춰요', options:['씻어요','닫아요','춰요','먹어요'], tr:'чхвоё', translation:'На вечеринке я весело ___ с друзьями', translation_en:'At the party, I happily ___ with my friends', translation_uz:'Bazmda doʻstlarim bilan maza qilib ___', translation_kk:'Кешеде достарыммен көңілді ___', blankRu:'танцую', blankRu_en:'dance', blankRu_uz:'raqs tushaman', blankRu_kk:'билеймін', gram:'춤(을) 추다 — «танцевать»: 추다 → 춰요', gram_en:'춤(을) 추다 — \'to dance\': 추다 → 춰요', gram_uz:'춤(을) 추다 — «raqs tushmoq»: 추다 → 춰요', gram_kk:'춤(을) 추다 — «билеу»: 추다 → 춰요' },
+    { artist:'Girls’ Generation', song:'Gee', kind:'quote', line:'너무 반짝반짝 눈이 ___', blank:'부셔', options:['팔아','먹어','닫아','부셔'], tr:'пусё', translation:'Так сверкает — ___ глаза', translation_en:'So sparkly, it ___ my eyes', translation_uz:'Shunchalik yaltiraydiki, koʻzim ___', translation_kk:'Сондай жарқырайды, көзім ___', blankRu:'слепит', blankRu_en:'dazzles', blankRu_uz:'qamashadi', blankRu_kk:'қарығады', gram:'눈이 부시다 — «слепит глаза, ослепительно»', gram_en:'눈이 부시다 — \'to be dazzling\'', gram_uz:'눈이 부시다 — «koʻz qamashmoq»', gram_kk:'눈이 부시다 — «көз қарығу»' },
+    { artist:'IU', song:'Celebrity', kind:'inspired', line:'그 배우는 모두가 아는 ___예요', blank:'스타', options:['의자','버스','스타','커피'], tr:'сытха', translation:'Этот актёр — ___, его знают все', translation_en:'That actor is a ___ everyone knows', translation_uz:'U aktyor — hamma taniydigan ___', translation_kk:'Ол актер — бәрі білетін ___', blankRu:'звезда', blankRu_en:'star', blankRu_uz:'yulduz', blankRu_kk:'жұлдыз' },
+    { artist:'Wonder Girls', song:'Tell Me', kind:'inspired', line:'죄송해요, 이름을 다시 천천히 ___', blank:'말해 주세요', options:['닫아 주세요','말해 주세요','씻어 주세요','먹어 주세요'], tr:'марэ чусеё', translation:'Извините, ___ ещё раз своё имя, помедленнее', translation_en:'Sorry, please ___ your name again slowly', translation_uz:'Kechirasiz, ismingizni yana bir bor sekinroq ___', translation_kk:'Кешіріңіз, атыңызды тағы бір рет ақырынырақ ___', blankRu:'скажите', blankRu_en:'say', blankRu_uz:'ayting', blankRu_kk:'айтыңыз', gram:'-아/어 주세요 — вежливая просьба «сделайте, пожалуйста»', gram_en:'-아/어 주세요 — polite request \'please do…\'', gram_uz:'-아/어 주세요 — muloyim iltimos «…ib bering»', gram_kk:'-아/어 주세요 — сыпайы өтініш «…ып беріңізші»' },
+    { artist:'SEVENTEEN', song:'Very Nice', songKo:'아주 NICE', kind:'inspired', line:'오늘 날씨가 아주 ___', blank:'좋아요', options:['좋아요','짜요','배고파요','졸려요'], tr:'чоаё', translation:'Сегодня погода очень ___', translation_en:'The weather is very ___ today', translation_uz:'Bugun havo juda ___', translation_kk:'Бүгін ауа райы өте ___', blankRu:'хорошая', blankRu_en:'nice', blankRu_uz:'yaxshi', blankRu_kk:'жақсы', gram:'아주 — «очень»; 좋다 → 좋아요', gram_en:'아주 — \'very\'; 좋다 → 좋아요', gram_uz:'아주 — «juda»; 좋다 → 좋아요', gram_kk:'아주 — «өте»; 좋다 → 좋아요' },
+    { artist:'(G)I-DLE', song:'Queencard', songKo:'퀸카', kind:'inspired', line:'퀸카는 학교에서 ___가 제일 많은 여학생이에요', blank:'인기', options:['코','귀','인기','다리'], tr:'инкки', translation:'«Квинка» (퀸카) — это самая ___ девушка в школе', translation_en:'A “queen card” (퀸카) is the most ___ girl at school', translation_uz:'«Kvinka» (퀸카) — maktabdagi eng ___ qiz', translation_kk:'«Квинка» (퀸카) — мектептегі ең ___ қыз', blankRu:'популярная', blankRu_en:'popular', blankRu_uz:'mashhur', blankRu_kk:'танымал', gram:'인기가 많다 — «быть популярным»; 퀸카 — сленг «первая красавица» (от queen card)', gram_en:'인기가 많다 — \'to be popular\'; 퀸카 — slang \'the most popular girl\' (from queen card)', gram_uz:'인기가 많다 — «mashhur boʻlmoq»; 퀸카 — jargon «eng goʻzal qiz» (queen card soʻzidan)', gram_kk:'인기가 많다 — «танымал болу»; 퀸카 — сленг «ең сұлу қыз» (queen card сөзінен)' },
+    { artist:'BLACKPINK', song:'As If It’s Your Last', songKo:'마지막처럼', kind:'inspired', line:'12월 31일은 한 해의 ___ 날이에요', blank:'마지막', options:['마지막','중간','둘째','첫'], tr:'маджимак', translation:'31 декабря — ___ день года', translation_en:'December 31 is the ___ day of the year', translation_uz:'31-dekabr — yilning ___ kuni', translation_kk:'31 желтоқсан — жылдың ___ күні', blankRu:'последний', blankRu_en:'last', blankRu_uz:'oxirgi', blankRu_kk:'соңғы', gram:'마지막 — «последний»: 마지막 날 — «последний день»', gram_en:'마지막 — \'last\': 마지막 날 — \'the last day\'', gram_uz:'마지막 — «oxirgi»: 마지막 날 — «oxirgi kun»', gram_kk:'마지막 — «соңғы»: 마지막 날 — «соңғы күн»' },
+    { artist:'ZICO', song:'Any Song', songKo:'아무노래', kind:'quote', line:'아무 ___나 일단 틀어', blank:'노래', options:['사과','숙제','우유','노래'], tr:'норэ', translation:'Включи пока какую-нибудь ___', translation_en:'Just put on any ___ for now', translation_uz:'Hozircha istalgan ___ qoʻyib yubor', translation_kk:'Әзірге кез келген ___ қоса сал', blankRu:'песню', blankRu_en:'song', blankRu_uz:'qoʻshiqni', blankRu_kk:'әнді', gram:'아무 N(이)나 — «любой N, какой угодно»; 틀다 — «включить (музыку)»', gram_en:'아무 N(이)나 — \'any N at all\'; 틀다 — \'to put on (music)\'', gram_uz:'아무 N(이)나 — «istalgan N»; 틀다 — «(musiqa) qoʻymoq»', gram_kk:'아무 N(이)나 — «кез келген N»; 틀다 — «(музыка) қосу»' },
+    { artist:'BTS', song:'Spring Day', songKo:'봄날', kind:'inspired', line:'따뜻한 ___이 오면 꽃이 피어요', blank:'봄날', options:['책상','봄날','연필','양말'], tr:'помналь', translation:'Когда приходит тёплый ___, распускаются цветы', translation_en:'When a warm ___ comes, flowers bloom', translation_uz:'Iliq ___ kelganda gullar ochiladi', translation_kk:'Жылы ___ келгенде гүлдер ашылады', blankRu:'весенний день', blankRu_en:'spring day', blankRu_uz:'bahor kuni', blankRu_kk:'көктем күні', gram:'봄 «весна» + 날 «день» = 봄날', gram_en:'봄 \'spring\' + 날 \'day\' = 봄날', gram_uz:'봄 «bahor» + 날 «kun» = 봄날', gram_kk:'봄 «көктем» + 날 «күн» = 봄날' },
+    { artist:'BTS', song:'Blood Sweat & Tears', songKo:'피 땀 눈물', kind:'inspired', line:'운동하면 ___이 나요', blank:'땀', options:['별','땀','책','꿈'], tr:'ттам', translation:'Когда занимаюсь спортом, выступает ___', translation_en:'When I work out, I break into a ___', translation_uz:'Sport bilan shugʻullansam, ___ chiqadi', translation_kk:'Спортпен шұғылдансам, ___ шығады', blankRu:'пот', blankRu_en:'sweat', blankRu_uz:'ter', blankRu_kk:'тер', gram:'땀이 나다 — «потеть» (досл. «пот выходит»)', gram_en:'땀이 나다 — \'to sweat\' (lit. \'sweat comes out\')', gram_uz:'땀이 나다 — «terlamoq» (soʻzma-soʻz «ter chiqadi»)', gram_kk:'땀이 나다 — «терлеу» (сөзбе-сөз «тер шығады»)' },
+    { artist:'BTS', song:'Mikrokosmos', songKo:'소우주', kind:'inspired', line:'밤하늘에 ___이 반짝반짝 빛나요', blank:'별', options:['발','밥','책','별'], tr:'пёль', translation:'В ночном небе мерцают ___', translation_en:'___ are twinkling in the night sky', translation_uz:'Tungi osmonda ___ charaqlayapti', translation_kk:'Түнгі аспанда ___ жымыңдап тұр', blankRu:'звёзды', blankRu_en:'Stars', blankRu_uz:'yulduzlar', blankRu_kk:'жұлдыздар', gram:'반짝반짝 — «мерцая, блестя» (образное слово)', gram_en:'반짝반짝 — \'twinkle-twinkle\' (mimetic word)', gram_uz:'반짝반짝 — «yalt-yalt» (tasviriy soʻz)', gram_kk:'반짝반짝 — «жылт-жылт» (бейнелеуіш сөз)' },
+    { artist:'BTS', song:'Butter', kind:'inspired', line:'빵에 ___를 발라 먹어요', blank:'버터', options:['버터','의자','모자','치마'], tr:'потхо', translation:'Я мажу на хлеб ___ и ем', translation_en:'I spread ___ on bread and eat it', translation_uz:'Nonga ___ surtib yeyman', translation_kk:'Нанға ___ жағып жеймін', blankRu:'масло', blankRu_en:'butter', blankRu_uz:'sariyogʻ', blankRu_kk:'сары май', gram:'바르다 — «намазывать»: 발라 먹어요 — «намазываю и ем»', gram_en:'바르다 — \'to spread\': 발라 먹어요 — \'spread it and eat\'', gram_uz:'바르다 — «surtmoq»: 발라 먹어요 — «surtib yeyman»', gram_kk:'바르다 — «жағу»: 발라 먹어요 — «жағып жеймін»' },
+    { artist:'BTS', song:'Boy With Luv', songKo:'작은 것들을 위한 시', kind:'inspired', line:'책에서 아름다운 ___를 읽었어요', blank:'시', options:['배','코','시','차'], tr:'си', translation:'Я прочитала в книге красивое ___', translation_en:'I read a beautiful ___ in a book', translation_uz:'Kitobda chiroyli ___ oʻqidim', translation_kk:'Кітаптан әдемі ___ оқыдым', blankRu:'стихотворение', blankRu_en:'poem', blankRu_uz:'sheʼr', blankRu_kk:'өлең' },
+    { artist:'BTS', song:'Fake Love', kind:'inspired', line:'두 사람은 서로 ___해서 결혼했어요', blank:'사랑', options:['세수','청소','운전','사랑'], tr:'саран', translation:'Они ___ друг друга и поженились', translation_en:'The two of them ___ each other, so they got married', translation_uz:'Ular bir-birini ___ turmush qurishdi', translation_kk:'Олар бір-бірін ___ үйленді', blankRu:'любили', blankRu_en:'loved', blankRu_uz:'sevib', blankRu_kk:'сүйіп', gram:'사랑하다 — «любить»; -아/어서 — «и поэтому»', gram_en:'사랑하다 — \'to love\'; -아/어서 — \'and so\'', gram_uz:'사랑하다 — «sevmoq»; -아/어서 — «shuning uchun»', gram_kk:'사랑하다 — «сүю»; -아/어서 — «сондықтан»' },
+    { artist:'BTS', song:'Yet To Come', kind:'inspired', line:'___에는 하늘을 나는 차가 많을 거예요', blank:'미래', options:['과거','작년','미래','옛날'], tr:'мирэ', translation:'В ___ будет много летающих машин', translation_en:'In the ___, there will be many flying cars', translation_uz:'___ uchadigan mashinalar koʻp boʻladi', translation_kk:'___ ұшатын көліктер көп болады', blankRu:'будущем', blankRu_en:'future', blankRu_uz:'Kelajakda', blankRu_kk:'Болашақта', gram:'-(으)ㄹ 거예요 — будущее время: 많을 거예요 — «будет много»', gram_en:'-(으)ㄹ 거예요 — future tense: 많을 거예요 — \'there will be many\'', gram_uz:'-(으)ㄹ 거예요 — kelasi zamon: 많을 거예요 — «koʻp boʻladi»', gram_kk:'-(으)ㄹ 거예요 — келер шақ: 많을 거예요 — «көп болады»' },
+    { artist:'BTS', song:'Life Goes On', kind:'inspired', line:'힘든 날에도 ___은 계속돼요', blank:'삶', options:['손','삶','컵','발'], tr:'сам', translation:'Даже в трудные дни ___ продолжается', translation_en:'Even on hard days, ___ goes on', translation_uz:'Ogʻir kunlarda ham ___ davom etadi', translation_kk:'Қиын күндері де ___ жалғаса береді', blankRu:'жизнь', blankRu_en:'life', blankRu_uz:'hayot', blankRu_kk:'өмір', gram:'삶 — «жизнь»; читается [삼]', gram_en:'삶 — \'life\'; pronounced [삼]', gram_uz:'삶 — «hayot»; [삼] deb oʻqiladi', gram_kk:'삶 — «өмір»; [삼] деп оқылады' },
+    { artist:'Stray Kids', song:'God’s Menu', songKo:'神메뉴', kind:'inspired', line:'식당에서 ___를 보고 음식을 골라요', blank:'메뉴', options:['메뉴','휴지','모자','치마'], tr:'меню', translation:'В ресторане я смотрю ___ и выбираю еду', translation_en:'At a restaurant, I look at the ___ and choose food', translation_uz:'Restoranda ___ koʻrib, ovqat tanlayman', translation_kk:'Мейрамханада ___ қарап, тамақ таңдаймын', blankRu:'меню', blankRu_en:'menu', blankRu_uz:'menyuni', blankRu_kk:'мәзірге' },
+    { artist:'Stray Kids', song:'Thunderous', songKo:'소리꾼', kind:'inspired', line:'큰 ___가 들려서 깜짝 놀랐어요', blank:'소리', options:['냄새','바다','소리','키'], tr:'сори', translation:'Я вздрогнула, услышав громкий ___', translation_en:'I heard a loud ___ and was startled', translation_uz:'Baland ___ eshitilib, choʻchib ketdim', translation_kk:'Қатты ___ естіліп, шошып кеттім', blankRu:'звук', blankRu_en:'sound', blankRu_uz:'ovoz', blankRu_kk:'дыбыс', gram:'들리다 — «слышаться»; 깜짝 놀라다 — «вздрогнуть от испуга»', gram_en:'들리다 — \'to be heard\'; 깜짝 놀라다 — \'to be startled\'', gram_uz:'들리다 — «eshitilmoq»; 깜짝 놀라다 — «choʻchib ketmoq»', gram_kk:'들리다 — «естілу»; 깜짝 놀라다 — «шошып кету»' },
+    { artist:'Stray Kids', song:'Back Door', kind:'inspired', line:'열쇠로 ___을 열어요', blank:'문', options:['문','밥','손','발'], tr:'мун', translation:'Я открываю ___ ключом', translation_en:'I open the ___ with a key', translation_uz:'Kalit bilan ___ ochaman', translation_kk:'Кілтпен ___ ашамын', blankRu:'дверь', blankRu_en:'door', blankRu_uz:'eshikni', blankRu_kk:'есікті', gram:'N(으)로 — «с помощью N»: 열쇠로 — «ключом»', gram_en:'N(으)로 — \'with N, by N\': 열쇠로 — \'with a key\'', gram_uz:'N(으)로 — «N bilan»: 열쇠로 — «kalit bilan»', gram_kk:'N(으)로 — «N-мен»: 열쇠로 — «кілтпен»' },
+    { artist:'Stray Kids', song:'S-Class', songKo:'특', kind:'inspired', line:'생일은 저에게 정말 ___한 날이에요', blank:'특별', options:['깨끗','똑똑','날씬','특별'], tr:'тхыкппёль', translation:'День рождения для меня — по-настоящему ___ день', translation_en:'My birthday is a really ___ day for me', translation_uz:'Tugʻilgan kun men uchun juda ___ kun', translation_kk:'Туған күн мен үшін шынымен ___ күн', blankRu:'особенный', blankRu_en:'special', blankRu_uz:'alohida', blankRu_kk:'ерекше', gram:'특별하다 — «особенный»: 특별한 날 — «особенный день»', gram_en:'특별하다 — \'special\': 특별한 날 — \'a special day\'', gram_uz:'특별하다 — «alohida»: 특별한 날 — «alohida kun»', gram_kk:'특별하다 — «ерекше»: 특별한 날 — «ерекше күн»' },
+    { artist:'Stray Kids', song:'MANIAC', kind:'inspired', line:'저는 케이팝 ___예요. 매일 들어요', blank:'마니아', options:['의자','마니아','우유','치마'], tr:'маниа', translation:'Я ___ кей-попа. Слушаю каждый день', translation_en:'I\'m a K-pop ___. I listen every day', translation_uz:'Men K-pop ___. Har kuni tinglayman', translation_kk:'Мен K-pop ___. Күнде тыңдаймын', blankRu:'фанат', blankRu_en:'maniac', blankRu_uz:'muxlisiman', blankRu_kk:'жанкүйерімін' },
+    { artist:'Stray Kids', song:'VENOM', songKo:'거미줄', kind:'inspired', line:'뱀은 ___이 있어서 위험해요', blank:'독', options:['꿈','독','책','털'], tr:'ток', translation:'Змеи опасны, потому что у них есть ___', translation_en:'Snakes are dangerous because they have ___', translation_uz:'Ilonlar xavfli, chunki ularda ___ bor', translation_kk:'Жыландар қауіпті, өйткені оларда ___ бар', blankRu:'яд', blankRu_en:'venom', blankRu_uz:'zahar', blankRu_kk:'у', gram:'-아/어서 — «потому что»: 있어서 — «потому что есть»', gram_en:'-아/어서 — \'because\': 있어서 — \'because there is\'', gram_uz:'-아/어서 — «chunki»: 있어서 — «bor boʻlgani uchun»', gram_kk:'-아/어서 — «өйткені»: 있어서 — «болғандықтан»' },
+    { artist:'Stray Kids', song:'Case 143', kind:'inspired', line:'143은 한국어로 ___이라고 읽어요', blank:'백사십삼', options:['사백삼십일','백사십칠','백삼십육','백사십삼'], tr:'пэкссасипссам', translation:'143 по-корейски читается как ___', translation_en:'In Korean, 143 is read as ___', translation_uz:'143 koreyschada ___ deb oʻqiladi', translation_kk:'143 корей тілінде ___ деп оқылады', blankRu:'«сто сорок три»', blankRu_en:'\'one hundred forty-three\'', blankRu_uz:'«bir yuz qirq uch»', blankRu_kk:'«жүз қырық үш»', gram:'Сино-корейские числа: 백 — 100, 사십 — 40, 삼 — 3. «143» — код I love you (1, 4 и 3 буквы)', gram_en:'Sino-Korean numbers: 백 — 100, 사십 — 40, 삼 — 3. \'143\' is code for I love you (1, 4, 3 letters)', gram_uz:'Xitoycha-koreyscha sonlar: 백 — 100, 사십 — 40, 삼 — 3. «143» — I love you kodi (1, 4, 3 harf)', gram_kk:'Қытай-корей сандары: 백 — 100, 사십 — 40, 삼 — 3. «143» — I love you коды (1, 4, 3 әріп)' },
+    { artist:'Stray Kids', song:'Hellevator', kind:'inspired', line:'10층에 가려고 ___를 타요', blank:'엘리베이터', options:['엘리베이터','자전거','비행기','배'], tr:'эллибеитхо', translation:'Чтобы попасть на 10-й этаж, я еду на ___', translation_en:'I take the ___ to get to the 10th floor', translation_uz:'10-qavatga chiqish uchun ___ minaman', translation_kk:'10-қабатқа шығу үшін ___ мінемін', blankRu:'лифте', blankRu_en:'elevator', blankRu_uz:'liftga', blankRu_kk:'лифтке', gram:'-(으)려고 — «чтобы»; N을/를 타다 — «ехать на N»', gram_en:'-(으)려고 — \'in order to\'; N을/를 타다 — \'to ride N\'', gram_uz:'-(으)려고 — «…ish uchun»; N을/를 타다 — «N ga minmoq»', gram_kk:'-(으)려고 — «…у үшін»; N을/를 타다 — «N-ге міну»' },
+    { artist:'Stray Kids', song:'Lose My Breath', kind:'inspired', line:'물속에서는 ___을 쉴 수 없어요', blank:'숨', options:['책','문','숨','밥'], tr:'сум', translation:'Под водой невозможно сделать ___', translation_en:'You can\'t take a ___ underwater', translation_uz:'Suv ostida ___ olib boʻlmaydi', translation_kk:'Су астында ___ алу мүмкін емес', blankRu:'вдох', blankRu_en:'breath', blankRu_uz:'nafas', blankRu_kk:'тыныс', gram:'숨(을) 쉬다 — «дышать»; -(으)ㄹ 수 없다 — «не мочь»', gram_en:'숨(을) 쉬다 — \'to breathe\'; -(으)ㄹ 수 없다 — \'cannot\'', gram_uz:'숨(을) 쉬다 — «nafas olmoq»; -(으)ㄹ 수 없다 — «…a olmaslik»', gram_kk:'숨(을) 쉬다 — «тыныс алу»; -(으)ㄹ 수 없다 — «…а алмау»' },
+    { artist:'Stray Kids', song:'Levanter', songKo:'바람', kind:'inspired', line:'오늘은 ___이 많이 불어요', blank:'바람', options:['연필','책','문','바람'], tr:'парам', translation:'Сегодня сильно дует ___', translation_en:'The ___ is blowing hard today', translation_uz:'Bugun qattiq ___ esyapti', translation_kk:'Бүгін қатты ___ соғып тұр', blankRu:'ветер', blankRu_en:'wind', blankRu_uz:'shamol', blankRu_kk:'жел', gram:'바람이 불다 — «дует ветер»', gram_en:'바람이 불다 — \'the wind blows\'', gram_uz:'바람이 불다 — «shamol esmoq»', gram_kk:'바람이 불다 — «жел соғу»' },
+    { artist:'TXT', song:'Crown', songKo:'어느날 머리에서 뿔이 자랐다', kind:'inspired', line:'사슴 머리에는 ___이 있어요', blank:'뿔', options:['창문','지갑','뿔','연필'], tr:'ппуль', translation:'У оленя на голове ___', translation_en:'A deer has ___ on its head', translation_uz:'Bugʻuning boshida ___ bor', translation_kk:'Бұғының басында ___ бар', blankRu:'рога', blankRu_en:'antlers', blankRu_uz:'shoxlar', blankRu_kk:'мүйіз' },
+    { artist:'aespa', song:'Supernova', kind:'inspired', line:'___에는 별과 행성이 많아요', blank:'우주', options:['도시','우주','숲','바다'], tr:'уджу', translation:'В ___ много звёзд и планет', translation_en:'There are many stars and planets in ___', translation_uz:'___ yulduzlar va sayyoralar koʻp', translation_kk:'___ жұлдыздар мен планеталар көп', blankRu:'космосе', blankRu_en:'space', blankRu_uz:'Koinotda', blankRu_kk:'Ғарышта' },
+    { artist:'ITZY', song:'DALLA DALLA', songKo:'달라달라', kind:'inspired', line:'저는 고기를, 동생은 채소를 좋아해요. 좋아하는 음식이 ___요', blank:'달라', options:['달라','무거워','같아','추워'], tr:'талла', translation:'Я люблю мясо, а младший брат — овощи. Любимая еда у нас ___', translation_en:'I like meat, and my little brother likes vegetables. Our favorite foods are ___', translation_uz:'Men goʻshtni yaxshi koʻraman, ukam esa — sabzavotni. Sevimli taomlarimiz ___', translation_kk:'Мен етті жақсы көремін, ал інім — көкөністі. Сүйікті тағамдарымыз ___', blankRu:'разная', blankRu_en:'different', blankRu_uz:'har xil', blankRu_kk:'әртүрлі', gram:'다르다 — «отличаться»: 달라요 (르-нерегулярный)', gram_en:'다르다 — \'to be different\': 달라요 (르-irregular)', gram_uz:'다르다 — «farq qilmoq»: 달라요 (르-notoʻgʻri feʼl)', gram_kk:'다르다 — «өзгеше болу»: 달라요 (르-бұрыс етістік)' },
+    { artist:'SEVENTEEN', song:'God of Music', songKo:'음악의 신', kind:'inspired', line:'저는 ___을 들으면서 공부해요', blank:'음악', options:['밥','양말','음악','연필'], tr:'ымак', translation:'Я занимаюсь, слушая ___', translation_en:'I study while listening to ___', translation_uz:'Men ___ tinglab dars qilaman', translation_kk:'Мен ___ тыңдап сабақ оқимын', blankRu:'музыку', blankRu_en:'music', blankRu_uz:'musiqa', blankRu_kk:'музыка', gram:'-(으)면서 — «одновременно с»; 듣다 → 들으면서 (ㄷ-нерегулярный)', gram_en:'-(으)면서 — \'while\'; 듣다 → 들으면서 (ㄷ-irregular)', gram_uz:'-(으)면서 — «…a turib»; 듣다 → 들으면서 (ㄷ-notoʻgʻri feʼl)', gram_kk:'-(으)면서 — «…а отырып»; 듣다 → 들으면서 (ㄷ-бұрыс етістік)' },
+    { artist:'BLACKPINK', song:'Ice Cream', kind:'inspired', line:'여름에는 시원한 ___을 먹어요', blank:'아이스크림', options:['아이스크림','책상','연필','양말'], tr:'аисыкхырим', translation:'Летом я ем холодное ___', translation_en:'In summer, I eat cold ___', translation_uz:'Yozda sovuq ___ yeyman', translation_kk:'Жазда салқын ___ жеймін', blankRu:'мороженое', blankRu_en:'ice cream', blankRu_uz:'muzqaymoq', blankRu_kk:'балмұздақ' },
+    { artist:'TWICE', song:'Cheer Up', kind:'inspired', line:'친구의 축구 경기에서 큰 소리로 ___했어요', blank:'응원', options:['숙제','세수','청소','응원'], tr:'ынвон', translation:'На футбольном матче друга я громко ___', translation_en:'At my friend\'s soccer match, I ___ loudly', translation_uz:'Doʻstimning futbol oʻyinida baland ovozda ___', translation_kk:'Досымның футбол ойынында қатты дауыстап ___', blankRu:'болела', blankRu_en:'cheered', blankRu_uz:'qoʻllab-quvvatladim', blankRu_kk:'қолдадым', gram:'응원하다 — «болеть за кого-то, подбадривать»', gram_en:'응원하다 — \'to cheer for someone\'', gram_uz:'응원하다 — «qoʻllab-quvvatlamoq, ruhlantirmoq»', gram_kk:'응원하다 — «қолдау, жігерлендіру»' },
+    { artist:'NewJeans', song:'Super Shy', kind:'inspired', line:'처음 만난 사람 앞에서는 좀 ___요', blank:'부끄러워', options:['맛있어','부끄러워','길어','넓어'], tr:'пуккырово', translation:'Перед людьми, с которыми только познакомилась, я немного ___', translation_en:'I feel a bit ___ around people I\'ve just met', translation_uz:'Yangi tanishgan odamlar oldida biroz ___', translation_kk:'Жаңа танысқан адамдардың алдында сәл ___', blankRu:'стесняюсь', blankRu_en:'shy', blankRu_uz:'uyalaman', blankRu_kk:'ұяламын', gram:'부끄럽다 — «стесняться, стыдно»: 부끄러워요 (ㅂ-нерегулярный)', gram_en:'부끄럽다 — \'to be shy\': 부끄러워요 (ㅂ-irregular)', gram_uz:'부끄럽다 — «uyalmoq»: 부끄러워요 (ㅂ-notoʻgʻri feʼl)', gram_kk:'부끄럽다 — «ұялу»: 부끄러워요 (ㅂ-бұрыс етістік)' },
+    { artist:'IU', song:'Good Day', songKo:'좋은 날', kind:'inspired', line:'시험을 잘 봐서 오늘은 ___ 날이에요', blank:'좋은', options:['추운','좋은','느린','나쁜'], tr:'чоын', translation:'Я хорошо сдала экзамен, поэтому сегодня ___ день', translation_en:'I did well on my exam, so today is a ___ day', translation_uz:'Imtihonni yaxshi topshirdim, shuning uchun bugun ___ kun', translation_kk:'Емтиханды жақсы тапсырдым, сондықтан бүгін ___ күн', blankRu:'хороший', blankRu_en:'good', blankRu_uz:'yaxshi', blankRu_kk:'жақсы', gram:'좋다 → 좋은 + N — «хороший N»', gram_en:'좋다 → 좋은 + N — \'a good N\'', gram_uz:'좋다 → 좋은 + N — «yaxshi N»', gram_kk:'좋다 → 좋은 + N — «жақсы N»' },
+    { artist:'PSY', song:'Gangnam Style', songKo:'강남스타일', kind:'inspired', line:'강남에는 가게와 식당이 아주 ___', blank:'많아요', options:['배고파요','짜요','졸려요','많아요'], tr:'манаё', translation:'В Каннаме очень ___ магазинов и ресторанов', translation_en:'There are ___ shops and restaurants in Gangnam', translation_uz:'Gangnamda doʻkon va restoranlar juda ___', translation_kk:'Каннамда дүкендер мен мейрамханалар өте ___', blankRu:'много', blankRu_en:'lots of', blankRu_uz:'koʻp', blankRu_kk:'көп', gram:'많다 — «много»; 많아요 читается [마나요]', gram_en:'많다 — \'many, a lot\'; 많아요 is pronounced [마나요]', gram_uz:'많다 — «koʻp»; 많아요 [마나요] deb oʻqiladi', gram_kk:'많다 — «көп»; 많아요 [마나요] деп оқылады' },
+    { artist:'BIGBANG', song:'Haru Haru', songKo:'하루하루', kind:'inspired', line:'___ 24시간이에요', blank:'하루는', options:['하루는','일주일은','한 달은','일 년은'], tr:'харунын', translation:'___ — это 24 часа', translation_en:'___ is 24 hours', translation_uz:'___ 24 soatdan iborat', translation_kk:'___ — 24 сағат', blankRu:'Сутки', blankRu_en:'One day', blankRu_uz:'Bir kun', blankRu_kk:'Бір тәулік', gram:'은/는 — частица темы: после гласной 는, после согласной 은', gram_en:'은/는 — topic particle: 는 after a vowel, 은 after a consonant', gram_uz:'은/는 — mavzu yuklamasi: unlidan keyin 는, undoshdan keyin 은', gram_kk:'은/는 — тақырып шылауы: дауыстыдан кейін 는, дауыссыздан кейін 은' },
+    { artist:'Red Velvet', song:'Red Flavor', songKo:'빨간 맛', kind:'inspired', line:'딸기는 ___색이에요', blank:'빨간', options:['노란','검은','빨간','파란'], tr:'ппальган', translation:'Клубника ___ цвета', translation_en:'Strawberries are ___', translation_uz:'Qulupnay ___ rangda', translation_kk:'Құлпынай ___ түсті', blankRu:'красного', blankRu_en:'red', blankRu_uz:'qizil', blankRu_kk:'қызыл', gram:'빨갛다 → 빨간 + 색 = 빨간색 «красный цвет»', gram_en:'빨갛다 → 빨간 + 색 = 빨간색 \'red color\'', gram_uz:'빨갛다 → 빨간 + 색 = 빨간색 «qizil rang»', gram_kk:'빨갛다 → 빨간 + 색 = 빨간색 «қызыл түс»' },
+    { artist:'Jung Kook', song:'Seven', kind:'inspired', line:'일주일에는 요일이 ___ 개 있어요', blank:'일곱', options:['여덟','다섯','여섯','일곱'], tr:'ильгоп', translation:'В неделе ___ дней', translation_en:'There are ___ days in a week', translation_uz:'Bir haftada ___ kun bor', translation_kk:'Бір аптада ___ күн бар', blankRu:'семь', blankRu_en:'seven', blankRu_uz:'yetti', blankRu_kk:'жеті', gram:'Исконно корейские числа со счётным словом: 일곱 개 — «семь штук»', gram_en:'Native Korean numbers with a counter: 일곱 개 — \'seven (items)\'', gram_uz:'Koreyscha sonlar sanoq soʻzi bilan: 일곱 개 — «yettita»', gram_kk:'Корейдің төл сандары есеп сөзбен: 일곱 개 — «жетеу»' },
+    { artist:'ROSÉ & Bruno Mars', song:'APT.', songKo:'아파트', kind:'inspired', line:'저는 아파트 7층에 ___', blank:'살아요', options:['먹어요','마셔요','살아요','읽어요'], tr:'сараё', translation:'Я ___ на седьмом этаже многоэтажки', translation_en:'I ___ on the 7th floor of an apartment building', translation_uz:'Men koʻp qavatli uyning 7-qavatida ___', translation_kk:'Мен көпқабатты үйдің 7-қабатында ___', blankRu:'живу', blankRu_en:'live', blankRu_uz:'yashayman', blankRu_kk:'тұрамын', gram:'에 살아요 — «живу в/на …»', gram_en:'에 살아요 — "I live in/at …"', gram_uz:'에 살아요 — «…da yashayman»', gram_kk:'에 살아요 — «…-да/-де тұрамын»' },
+    { artist:'HUNTR/X', song:'Golden', kind:'inspired', line:'금반지는 너무 ___ 못 사요', blank:'비싸서', options:['매워서','짜서','느려서','비싸서'], tr:'писсасо', translation:'Золотое кольцо слишком ___, я не могу его купить', translation_en:'A gold ring is too ___, so I can\'t buy it', translation_uz:'Oltin uzuk juda ___, uni sotib ololmayman', translation_kk:'Алтын сақина тым ___, оны сатып ала алмаймын', blankRu:'дорогое', blankRu_en:'expensive', blankRu_uz:'qimmat', blankRu_kk:'қымбат', gram:'-아서/-어서 — «так как, поэтому»: 비싸다 → 비싸서', gram_en:'-아서/-어서 — "because, so": 비싸다 → 비싸서', gram_uz:'-아서/-어서 — «…gani uchun»: 비싸다 → 비싸서', gram_kk:'-아서/-어서 — «…болғандықтан»: 비싸다 → 비싸서' },
+    { artist:'Saja Boys', song:'Soda Pop', kind:'inspired', line:'편의점에서 시원한 사이다를 ___', blank:'사요', options:['사요','입어요','읽어요','배워요'], tr:'саё', translation:'В круглосуточном магазине я ___ холодную газировку', translation_en:'At the convenience store I ___ a cold soda', translation_uz:'Doʻkondan sovuq gazli ichimlik ___', translation_kk:'Дүкеннен салқын газдалған сусын ___', blankRu:'покупаю', blankRu_en:'buy', blankRu_uz:'sotib olaman', blankRu_kk:'сатып аламын' },
+    { artist:'Saja Boys', song:'Your Idol', kind:'inspired', line:'그 아이돌 그룹에는 멤버가 다섯 ___ 있어요', blank:'명', options:['권','명','잔','장'], tr:'мён', translation:'В этой айдол-группе пять ___', translation_en:'That idol group has five ___', translation_uz:'Bu aydol guruhida besh ___ bor', translation_kk:'Бұл айдол тобында бес ___ бар', blankRu:'человек', blankRu_en:'members', blankRu_uz:'kishi', blankRu_kk:'адам', gram:'명 — счётное слово для людей: 다섯 명 «пять человек»', gram_en:'명 — counter for people: 다섯 명 "five people"', gram_uz:'명 — odamlar uchun hisob soʻzi: 다섯 명 «besh kishi»', gram_kk:'명 — адамдарға арналған санау сөзі: 다섯 명 «бес адам»' },
+    { artist:'HUNTR/X', song:'How It\'s Done', kind:'inspired', line:'이 한국어 단어는 어떻게 ___?', blank:'읽어요', options:['마셔요','입어요','앉아요','읽어요'], tr:'ильгоё', translation:'Как ___ это корейское слово?', translation_en:'How do you ___ this Korean word?', translation_uz:'Bu koreyscha soʻz qanday ___?', translation_kk:'Бұл корей сөзі қалай ___?', blankRu:'читается', blankRu_en:'read', blankRu_uz:'oʻqiladi', blankRu_kk:'оқылады', gram:'ㄺ перед гласной: 읽어요 читается [일거요]', gram_en:'ㄺ before a vowel: 읽어요 sounds like [일거요]', gram_uz:'ㄺ unlidan oldin: 읽어요 [일거요] deb oʻqiladi', gram_kk:'ㄺ дауыстының алдында: 읽어요 [일거요] болып оқылады' },
+    { artist:'ILLIT', song:'Magnetic', kind:'inspired', line:'___ 예쁜 자석을 붙여요', blank:'냉장고에', options:['냉장고에','물에','하늘에','바람에'], tr:'нэнджангоэ', translation:'Я вешаю красивый магнит на ___', translation_en:'I put a pretty magnet on the ___', translation_uz:'Chiroyli magnitni ___ yopishtiraman', translation_kk:'Әдемі магнитті ___ жапсырамын', blankRu:'холодильник', blankRu_en:'fridge', blankRu_uz:'muzlatgichga', blankRu_kk:'тоңазытқышқа', gram:'에 — «на, в» (куда): 냉장고에 «на холодильник»', gram_en:'에 — "on, in, to" (place): 냉장고에 "on the fridge"', gram_uz:'에 — joʻnalish kelishigi «-ga»: 냉장고에 «muzlatgichga»', gram_kk:'에 — барыс/жатыс жалғауы: 냉장고에 «тоңазытқышқа»' },
+    { artist:'ILLIT', song:'Cherish (My Love)', kind:'inspired', line:'가족은 저에게 정말 ___', blank:'소중해요', options:['짜요','소중해요','배고파요','뜨거워요'], tr:'соджунхэё', translation:'Семья для меня очень ___', translation_en:'My family is very ___ to me', translation_uz:'Oila men uchun juda ___', translation_kk:'Отбасы мен үшін өте ___', blankRu:'дорога', blankRu_en:'precious', blankRu_uz:'qadrli', blankRu_kk:'қадірлі' },
+    { artist:'RIIZE', song:'Get A Guitar', kind:'inspired', line:'주말에 친구와 기타를 ___', blank:'쳐요', options:['신어요','마셔요','쳐요','먹어요'], tr:'чхоё', translation:'По выходным я с другом ___ на гитаре', translation_en:'On weekends I ___ the guitar with a friend', translation_uz:'Dam olish kunlari doʻstim bilan gitara ___', translation_kk:'Демалыс күндері досыммен гитара ___', blankRu:'играю', blankRu_en:'play', blankRu_uz:'chalaman', blankRu_kk:'тартамын', gram:'기타를 치다 — «играть на гитаре» (на пианино тоже 치다)', gram_en:'기타를 치다 — "play the guitar" (piano too: 피아노를 치다)', gram_uz:'기타를 치다 — «gitara chalmoq» (pianino ham 치다)', gram_kk:'기타를 치다 — «гитара тарту» (пианино де 치다)' },
+    { artist:'RIIZE', song:'Love 119', kind:'inspired', line:'친구가 아파서 119에 ___', blank:'전화해요', options:['요리해요','청소해요','노래해요','전화해요'], tr:'чонхваэё', translation:'Подруге плохо, поэтому я ___ в 119', translation_en:'My friend is sick, so I ___ 119', translation_uz:'Doʻstim kasal, shuning uchun 119 ga ___', translation_kk:'Досым ауырып тұр, сондықтан 119-ға ___', blankRu:'звоню', blankRu_en:'call', blankRu_uz:'qoʻngʻiroq qilaman', blankRu_kk:'қоңырау шаламын', gram:'에 전화하다 — «звонить куда/кому»; 119 — номер скорой и пожарных в Корее', gram_en:'에 전화하다 — "to call (a number/place)"; 119 is Korea\'s emergency number', gram_uz:'에 전화하다 — «…ga qoʻngʻiroq qilmoq»; 119 — Koreyada favqulodda yordam raqami', gram_kk:'에 전화하다 — «…-ға/-ге қоңырау шалу»; 119 — Кореядағы жедел көмек нөмірі' },
+    { artist:'LE SSERAFIM', song:'ANTIFRAGILE', kind:'inspired', line:'유리는 떨어지면 쉽게 ___', blank:'깨져요', options:['깨져요','웃어요','자라요','달려요'], tr:'ккэджоё', translation:'Стекло легко ___, если его уронить', translation_en:'Glass ___ easily if you drop it', translation_uz:'Shisha tushib ketsa, oson ___', translation_kk:'Шыны түсіп кетсе, оңай ___', blankRu:'разбивается', blankRu_en:'breaks', blankRu_uz:'sinadi', blankRu_kk:'сынады', gram:'깨지다 — «разбиваться» (само по себе)', gram_en:'깨지다 — "to break" (by itself)', gram_uz:'깨지다 — «sinmoq» (oʻz-oʻzidan)', gram_kk:'깨지다 — «сыну» (өздігінен)' },
+    { artist:'LE SSERAFIM', song:'Perfect Night', kind:'inspired', line:'밤에는 하늘이 ___', blank:'어두워요', options:['짜요','달아요','어두워요','졸려요'], tr:'одувоё', translation:'Ночью небо ___', translation_en:'At night the sky is ___', translation_uz:'Kechasi osmon ___', translation_kk:'Түнде аспан ___', blankRu:'тёмное', blankRu_en:'dark', blankRu_uz:'qorongʻi', blankRu_kk:'қараңғы', gram:'ㅂ-неправильный: 어둡다 → 어두워요', gram_en:'ㅂ-irregular: 어둡다 → 어두워요', gram_uz:'ㅂ-notoʻgʻri: 어둡다 → 어두워요', gram_kk:'ㅂ-ерекше: 어둡다 → 어두워요' },
+    { artist:'LE SSERAFIM', song:'EASY', kind:'inspired', line:'한국어 시험이 쉬워서 100점을 ___', blank:'받았어요', options:['마셨어요','받았어요','입었어요','팔았어요'], tr:'падассоё', translation:'Экзамен по корейскому был лёгким, поэтому я ___ 100 баллов', translation_en:'The Korean test was easy, so I ___ 100 points', translation_uz:'Koreys tili imtihoni oson edi, shuning uchun 100 ball ___', translation_kk:'Корей тілі емтиханы оңай болды, сондықтан 100 балл ___', blankRu:'получила', blankRu_en:'got', blankRu_uz:'oldim', blankRu_kk:'алдым', gram:'-았어요/-었어요 — прошедшее время: 받다 → 받았어요 «получила»', gram_en:'-았어요/-었어요 — past tense: 받다 → 받았어요 "got"', gram_uz:'-았어요/-었어요 — oʻtgan zamon: 받다 → 받았어요 «oldim»', gram_kk:'-았어요/-었어요 — өткен шақ: 받다 → 받았어요 «алдым»' },
+    { artist:'IVE', song:'HEYA', songKo:'해야', kind:'inspired', line:'해가 나서 날씨가 ___', blank:'맑아요', options:['흐려요','아파요','무거워요','맑아요'], tr:'мальгаё', translation:'Вышло солнце, поэтому погода ___', translation_en:'The sun is out, so the weather is ___', translation_uz:'Quyosh chiqdi, shuning uchun havo ___', translation_kk:'Күн шықты, сондықтан ауа райы ___', blankRu:'ясная', blankRu_en:'clear', blankRu_uz:'ochiq', blankRu_kk:'ашық', gram:'ㄺ перед гласной: 맑아요 читается [말가요]', gram_en:'ㄺ before a vowel: 맑아요 sounds like [말가요]', gram_uz:'ㄺ unlidan oldin: 맑아요 [말가요] deb oʻqiladi', gram_kk:'ㄺ дауыстының алдында: 맑아요 [말가요] болып оқылады' },
+    { artist:'IVE', song:'I AM', kind:'inspired', line:'저는 한국어를 공부하는 ___', blank:'학생이에요', options:['학생이에요','책상이에요','냉면이에요','지갑이에요'], tr:'хаксэниеё', translation:'Я ___, которая изучает корейский язык', translation_en:'I am a ___ who studies Korean', translation_uz:'Men koreys tilini oʻrganadigan ___', translation_kk:'Мен корей тілін оқитын ___', blankRu:'студентка', blankRu_en:'student', blankRu_uz:'talabaman', blankRu_kk:'студентпін', gram:'이에요/예요 — «есть, является»: после согласной 이에요, после гласной 예요', gram_en:'이에요/예요 — "am/is/are": 이에요 after a consonant, 예요 after a vowel', gram_uz:'이에요/예요 — «…man, …dir»: undoshdan keyin 이에요, unlidan keyin 예요', gram_kk:'이에요/예요 — «…мын, …мін»: дауыссыздан кейін 이에요, дауыстыдан кейін 예요' },
+    { artist:'IVE', song:'After LIKE', kind:'inspired', line:'밥을 먹은 후에 ___ 닦아요', blank:'이를', options:['노래를','이를','이름을','하늘을'], tr:'ирыль', translation:'После еды я чищу ___', translation_en:'After eating, I brush my ___', translation_uz:'Ovqatdan keyin ___ yuvaman', translation_kk:'Тамақтан кейін ___ тазалаймын', blankRu:'зубы', blankRu_en:'teeth', blankRu_uz:'tishimni', blankRu_kk:'тісімді', gram:'이를 닦다 — «чистить зубы» (이 — зуб)', gram_en:'이를 닦다 — "brush your teeth" (이 = tooth)', gram_uz:'이를 닦다 — «tish yuvmoq» (이 — tish)', gram_kk:'이를 닦다 — «тіс тазалау» (이 — тіс)' },
+    { artist:'ATEEZ', song:'BOUNCY (K-HOT CHILLI PEPPERS)', kind:'inspired', line:'시장에서 고추 세 ___ 샀어요', blank:'개', options:['명','마리','개','대'], tr:'кэ', translation:'На рынке я купила три ___ острого перца', translation_en:'At the market I bought three ___ of chili pepper', translation_uz:'Bozordan uch ___ achchiq qalampir sotib oldim', translation_kk:'Базардан үш ___ ащы бұрыш сатып алдым', blankRu:'штуки', blankRu_en:'pieces', blankRu_uz:'dona', blankRu_kk:'дана', gram:'개 — счётное слово для предметов: 세 개 «три штуки»', gram_en:'개 — counter for things: 세 개 "three (items)"', gram_uz:'개 — narsalar uchun hisob soʻzi: 세 개 «uch dona»', gram_kk:'개 — заттарға арналған санау сөзі: 세 개 «үш дана»' },
+    { artist:'aespa', song:'Whiplash', kind:'inspired', line:'컴퓨터를 오래 해서 ___ 아파요', blank:'목이', options:['우산이','창문이','시계가','목이'], tr:'моги', translation:'Я долго сидела за компьютером, и у меня болит ___', translation_en:'I used the computer for a long time, so my ___ hurts', translation_uz:'Kompyuterda uzoq oʻtirganim uchun ___ ogʻriyapti', translation_kk:'Компьютерде ұзақ отырғандықтан ___ ауырып тұр', blankRu:'шея', blankRu_en:'neck', blankRu_uz:'boʻynim', blankRu_kk:'мойным', gram:'…이/가 아파요 — «болит …»', gram_en:'…이/가 아파요 — "my … hurts"', gram_uz:'…이/가 아파요 — «… ogʻriyapti»', gram_kk:'…이/가 아파요 — «… ауырып тұр»' },
+    { artist:'aespa', song:'Next Level', kind:'inspired', line:'월요일 다음 날은 ___', blank:'화요일이에요', options:['화요일이에요','수요일이에요','일요일이에요','금요일이에요'], tr:'хваёириеё', translation:'День после понедельника — ___', translation_en:'The day after Monday is ___', translation_uz:'Dushanbadan keyingi kun — ___', translation_kk:'Дүйсенбіден кейінгі күн — ___', blankRu:'вторник', blankRu_en:'Tuesday', blankRu_uz:'seshanba', blankRu_kk:'сейсенбі' },
+    { artist:'aespa', song:'Spicy', kind:'inspired', line:'매운 음식을 먹을 때 ___ 마셔요', blank:'우유를', options:['연필을','우유를','가방을','모자를'], tr:'уюрыль', translation:'Когда я ем острое, я пью ___', translation_en:'When I eat spicy food, I drink ___', translation_uz:'Achchiq ovqat yeganimda ___ ichaman', translation_kk:'Ащы тамақ жегенде ___ ішемін', blankRu:'молоко', blankRu_en:'milk', blankRu_uz:'sut', blankRu_kk:'сүт', gram:'을/를 — частица дополнения: после гласной 를 (우유를), после согласной 을', gram_en:'을/를 — object particle: 를 after a vowel (우유를), 을 after a consonant', gram_uz:'을/를 — tushum kelishigi: unlidan keyin 를 (우유를), undoshdan keyin 을', gram_kk:'을/를 — табыс септігі: дауыстыдан кейін 를 (우유를), дауыссыздан кейін 을' },
+    { artist:'BABYMONSTER', song:'SHEESH', kind:'inspired', line:'저는 ___ 친구와 괴물 영화를 봤어요', blank:'어제', options:['내일','다음 주','어제','모레'], tr:'одже', translation:'Я ___ смотрела с подругой фильм про монстров', translation_en:'I watched a monster movie with a friend ___', translation_uz:'Men ___ doʻstim bilan monstrlar haqida film koʻrdim', translation_kk:'Мен ___ досыммен құбыжықтар туралы фильм көрдім', blankRu:'вчера', blankRu_en:'yesterday', blankRu_uz:'kecha', blankRu_kk:'кеше', gram:'어제 «вчера» → прошедшее время: 봤어요 «смотрела»', gram_en:'어제 "yesterday" → past tense: 봤어요 "watched"', gram_uz:'어제 «kecha» → oʻtgan zamon: 봤어요 «koʻrdim»', gram_kk:'어제 «кеше» → өткен шақ: 봤어요 «көрдім»' },
+    { artist:'TWS', song:'plot twist', songKo:'첫 만남은 계획대로 되지 않아', kind:'inspired', line:'첫 만남에서 너무 ___ 말을 못 했어요', blank:'떨려서', options:['넓어서','떨려서','짜서','높아서'], tr:'ттоллёсо', translation:'На первой встрече я так ___, что не могла ничего сказать', translation_en:'At our first meeting I was so ___ that I couldn’t say a word', translation_uz:'Birinchi uchrashuvda juda ___, hech narsa deya olmadim', translation_kk:'Алғашқы кездесуде қатты ___, ештеңе айта алмадым', blankRu:'волновалась', blankRu_en:'nervous', blankRu_uz:'hayajonlandim', blankRu_kk:'толқыдым', gram:'-아서/-어서 — «потому что, так что»', gram_en:'-아서/-어서 — “because, so”', gram_uz:'-아서/-어서 — «chunki, shuning uchun»', gram_kk:'-아서/-어서 — «себебі, сондықтан»' },
+    { artist:'BOYNEXTDOOR', song:'Earth, Wind & Fire', kind:'inspired', line:'창문을 열면 시원한 바람이 ___', blank:'들어와요', options:['먹어요','앉아요','읽어요','들어와요'], tr:'тыроваё', translation:'Если открыть окно, в комнату ___ прохладный ветер', translation_en:'If you open the window, a cool breeze ___', translation_uz:'Derazani ochsangiz, salqin shamol ___', translation_kk:'Терезені ашсаң, салқын жел ___', blankRu:'дует', blankRu_en:'comes in', blankRu_uz:'kiradi', blankRu_kk:'кіреді', gram:'들어오다 → 들어와요 — «входит (сюда)»', gram_en:'들어오다 → 들어와요 — “comes in”', gram_uz:'들어오다 → 들어와요 — «kiradi (bu yoqqa)»', gram_kk:'들어오다 → 들어와요 — «кіреді (бері қарай)»' },
+    { artist:'ZEROBASEONE', song:'In Bloom', kind:'inspired', line:'꽃이 활짝 피어서 정말 ___', blank:'예뻐요', options:['짜요','무거워요','예뻐요','배고파요'], tr:'еппоё', translation:'Цветы пышно распустились — очень ___!', translation_en:'The flowers are in full bloom — so ___!', translation_uz:'Gullar yashnab ochildi — juda ___!', translation_kk:'Гүлдер жайнап ашылды — өте ___!', blankRu:'красиво', blankRu_en:'pretty', blankRu_uz:'chiroyli', blankRu_kk:'әдемі', gram:'예쁘다 → 예뻐요: ㅡ выпадает', gram_en:'예쁘다 → 예뻐요: ㅡ drops out', gram_uz:'예쁘다 → 예뻐요: ㅡ tushib qoladi', gram_kk:'예쁘다 → 예뻐요: ㅡ түсіп қалады' },
+    { artist:'NewJeans', song:'OMG', kind:'inspired', line:'친구가 파티를 준비해서 깜짝 ___', blank:'놀랐어요', options:['팔았어요','잤어요','놀랐어요','씻었어요'], tr:'ноллассоё', translation:'Подруга устроила для меня вечеринку, и я очень ___', translation_en:'My friend threw me a party, and I was so ___', translation_uz:'Doʻstim men uchun ziyofat tayyorladi, juda ___', translation_kk:'Досым маған кеш дайындады, қатты ___', blankRu:'удивилась', blankRu_en:'surprised', blankRu_uz:'hayron qoldim', blankRu_kk:'таң қалдым', gram:'깜짝 놀라다 — «сильно удивиться, вздрогнуть»', gram_en:'깜짝 놀라다 — “to be startled, very surprised”', gram_uz:'깜짝 놀라다 — «choʻchib ketmoq, juda hayron qolmoq»', gram_kk:'깜짝 놀라다 — «шошып қалу, қатты таң қалу»' },
+    { artist:'NewJeans', song:'Cookie', kind:'inspired', line:'주말에 엄마와 쿠키를 ___', blank:'구워요', options:['마셔요','신어요','닫아요','구워요'], tr:'кувоё', translation:'В выходные мы с мамой ___ печенье', translation_en:'On weekends I ___ cookies with my mom', translation_uz:'Dam olish kunlari onam bilan pechenye ___', translation_kk:'Демалыста анаммен печенье ___', blankRu:'печём', blankRu_en:'bake', blankRu_uz:'pishiramiz', blankRu_kk:'пісіреміз', gram:'굽다 → 구워요: ㅂ меняется на 우', gram_en:'굽다 → 구워요: ㅂ changes to 우', gram_uz:'굽다 → 구워요: ㅂ 우 ga aylanadi', gram_kk:'굽다 → 구워요: ㅂ 우-ға ауысады' },
+    { artist:'NewJeans', song:'Bubble Gum', kind:'inspired', line:'편의점에서 껌 한 ___ 샀어요', blank:'개', options:['명','개','권','마리'], tr:'кэ', translation:'В магазине у дома я купила жвачку — одну ___', translation_en:'I bought one ___ of gum at the convenience store', translation_uz:'Doʻkondan bir ___ saqich sotib oldim', translation_kk:'Дүкеннен бір ___ сағыз сатып алдым', blankRu:'штуку', blankRu_en:'piece', blankRu_uz:'dona', blankRu_kk:'дана', gram:'개 — счётное слово для вещей: 한 개, 두 개', gram_en:'개 — counter for things: 한 개, 두 개', gram_uz:'개 — narsalar uchun sanoq soʻz: 한 개, 두 개', gram_kk:'개 — заттарға арналған есептік сөз: 한 개, 두 개' },
+    { artist:'IU', song:'Love wins all', kind:'inspired', line:'우리 팀이 축구 경기에서 ___', blank:'이겼어요', options:['이겼어요','마셨어요','그렸어요','읽었어요'], tr:'игёссоё', translation:'Наша команда ___ в футбольном матче', translation_en:'Our team ___ the soccer match', translation_uz:'Jamoamiz futbol oʻyinida ___', translation_kk:'Біздің команда футбол ойынында ___', blankRu:'победила', blankRu_en:'won', blankRu_uz:'gʻalaba qozondi', blankRu_kk:'жеңді', gram:'이기다 → 이겼어요 — прошедшее время «победила»', gram_en:'이기다 → 이겼어요 — past tense “won”', gram_uz:'이기다 → 이겼어요 — oʻtgan zamon «yutdi»', gram_kk:'이기다 → 이겼어요 — өткен шақ «жеңді»' },
+    { artist:'IU', song:'Blueming', songKo:'블루밍', kind:'inspired', line:'구름이 없어서 하늘이 정말 ___', blank:'파래요', options:['파래요','배고파요','졸려요','아파요'], tr:'пхарэё', translation:'Облаков нет, и небо очень ___', translation_en:'There are no clouds, so the sky is really ___', translation_uz:'Bulut yoʻq, osmon juda ___', translation_kk:'Бұлт жоқ, аспан өте ___', blankRu:'голубое', blankRu_en:'blue', blankRu_uz:'moviy', blankRu_kk:'көк', gram:'파랗다 → 파래요: ㅎ выпадает, ㅏ → ㅐ', gram_en:'파랗다 → 파래요: ㅎ drops out, ㅏ → ㅐ', gram_uz:'파랗다 → 파래요: ㅎ tushib qoladi, ㅏ → ㅐ', gram_kk:'파랗다 → 파래요: ㅎ түсіп қалады, ㅏ → ㅐ' },
+    { artist:'IU', song:'LILAC', songKo:'라일락', kind:'inspired', line:'라일락은 따뜻한 ___에 피는 꽃이에요', blank:'봄', options:['우유','가방','연필','봄'], tr:'пом', translation:'Сирень — это цветок, который цветёт тёплой ___', translation_en:'Lilac is a flower that blooms in the warm ___', translation_uz:'Nastarin — iliq ___ ochiladigan gul', translation_kk:'Сирень — жылы ___ гүлдейтін гүл', blankRu:'весной', blankRu_en:'spring', blankRu_uz:'bahorda', blankRu_kk:'көктемде', gram:'에 после слов времени: 봄에 — «весной»', gram_en:'에 after time words: 봄에 — “in spring”', gram_uz:'Vaqt soʻzlaridan keyin 에: 봄에 — «bahorda»', gram_kk:'Уақыт сөздерінен кейін 에: 봄에 — «көктемде»' },
+    { artist:'IU', song:'Palette', songKo:'팔레트', kind:'inspired', line:'빨간색과 노란색을 섞으면 ___이 돼요', blank:'주황색', options:['초록색','주황색','보라색','하늘색'], tr:'чухвансэк', translation:'Если смешать красный и жёлтый, получится ___', translation_en:'If you mix red and yellow, you get ___', translation_uz:'Qizil va sariqni aralashtirsangiz, ___ rang chiqadi', translation_kk:'Қызыл мен сарыны араластырсаң, ___ түс шығады', blankRu:'оранжевый', blankRu_en:'orange', blankRu_uz:'toʻq sariq', blankRu_kk:'қызғылт сары' },
+    { artist:'DAY6', song:'Time of Our Life', songKo:'한 페이지가 될 수 있게', kind:'inspired', line:'친구들과 놀면 시간이 ___ 가요', blank:'빨리', options:['깨끗이','맵게','빨리','배부르게'], tr:'ппалли', translation:'Когда я гуляю с друзьями, время идёт ___', translation_en:'When I hang out with friends, time goes by ___', translation_uz:'Doʻstlar bilan birga boʻlsam, vaqt ___ oʻtadi', translation_kk:'Достарыммен бірге болсам, уақыт ___ өтеді', blankRu:'быстро', blankRu_en:'quickly', blankRu_uz:'tez', blankRu_kk:'тез' },
+    { artist:'Jimin', song:'Like Crazy', kind:'inspired', line:'저는 매운 떡볶이를 정말 ___', blank:'좋아해요', options:['좋아해요','읽어요','닫아요','입어요'], tr:'чоаэё', translation:'Я очень ___ острые токпокки', translation_en:'I really ___ spicy tteokbokki', translation_uz:'Men achchiq tokpokkini juda ___', translation_kk:'Мен ащы токпоккиді қатты ___', blankRu:'люблю', blankRu_en:'like', blankRu_uz:'yaxshi koʻraman', blankRu_kk:'жақсы көремін', gram:'을/를 좋아하다 — «любить что-то»', gram_en:'을/를 좋아하다 — “to like something”', gram_uz:'을/를 좋아하다 — «nimanidir yaxshi koʻrmoq»', gram_kk:'을/를 좋아하다 — «бір нәрсені жақсы көру»' },
+    { artist:'V', song:'Winter Ahead', kind:'inspired', line:'겨울에는 따뜻한 ___를 입어요', blank:'코트', options:['우유','의자','사과','코트'], tr:'кхотхы', translation:'Зимой я ношу тёплое ___', translation_en:'In winter I wear a warm ___', translation_uz:'Qishda issiq ___ kiyaman', translation_kk:'Қыста жылы ___ киемін', blankRu:'пальто', blankRu_en:'coat', blankRu_uz:'palto', blankRu_kk:'пальто' },
+    { artist:'LISA', song:'Money', kind:'inspired', line:'이 커피는 사천 ___이에요', blank:'원', options:['명','원','장','권'], tr:'вон', translation:'Этот кофе стоит четыре тысячи ___', translation_en:'This coffee costs four thousand ___', translation_uz:'Bu qahva toʻrt ming ___ turadi', translation_kk:'Бұл кофе төрт мың ___ тұрады', blankRu:'вон', blankRu_en:'won', blankRu_uz:'von', blankRu_kk:'вон', gram:'원 — корейская вона: 천 원, 만 원', gram_en:'원 — Korean won: 천 원, 만 원', gram_uz:'원 — Koreya voni: 천 원, 만 원', gram_kk:'원 — Корея воны: 천 원, 만 원' },
+    { artist:'SEVENTEEN', song:'Super', songKo:'손오공', kind:'inspired', line:'동물원에서 ___ 바나나를 먹어요', blank:'원숭이가', options:['시계가','책상이','원숭이가','기차가'], tr:'вонсунъига', translation:'В зоопарке ___ ест банан', translation_en:'At the zoo, a ___ is eating a banana', translation_uz:'Hayvonot bogʻida ___ banan yeyapti', translation_kk:'Хайуанаттар бағында ___ банан жеп жатыр', blankRu:'обезьяна', blankRu_en:'monkey', blankRu_uz:'maymun', blankRu_kk:'маймыл' },
+    { artist:'TWICE', song:'TALK THAT TALK', kind:'inspired', line:'도서관에서는 ___ 말하세요', blank:'조용히', options:['조용히','뜨겁게','짜게','맛있게'], tr:'чоёнхи', translation:'В библиотеке говорите ___', translation_en:'Please speak ___ in the library', translation_uz:'Kutubxonada ___ gapiring', translation_kk:'Кітапханада ___ сөйлеңіз', blankRu:'тихо', blankRu_en:'quietly', blankRu_uz:'past ovozda', blankRu_kk:'ақырын', gram:'조용하다 → 조용히: -히 образует наречие', gram_en:'조용하다 → 조용히: -히 makes an adverb', gram_uz:'조용하다 → 조용히: -히 ravish yasaydi', gram_kk:'조용하다 → 조용히: -히 үстеу жасайды' },
+    { artist:'ITZY', song:'WANNABE', kind:'inspired', line:'저는 나중에 ___가 되고 싶어요', blank:'가수', options:['치마','바나나','지우개','가수'], tr:'касу', translation:'В будущем я хочу стать ___', translation_en:'In the future I want to become a ___', translation_uz:'Kelajakda ___ boʻlmoqchiman', translation_kk:'Болашақта ___ болғым келеді', blankRu:'певицей', blankRu_en:'singer', blankRu_uz:'qoʻshiqchi', blankRu_kk:'әнші', gram:'N이/가 되다 — «стать кем-то»', gram_en:'N이/가 되다 — “to become someone”', gram_uz:'N이/가 되다 — «kimdir boʻlmoq»', gram_kk:'N이/가 되다 — «біреу болу»' },
+    { artist:'SHINee', song:'Ring Ding Dong', songKo:'링딩동', kind:'inspired', line:'휴대폰이 울려서 전화를 ___', blank:'받았어요', options:['먹었어요','받았어요','입었어요','탔어요'], tr:'падассоё', translation:'Зазвонил мобильный, и я ___ трубку', translation_en:'My phone rang, so I ___ the call', translation_uz:'Telefonim jiringladi, men qoʻngʻiroqqa ___', translation_kk:'Телефоным шырылдады, мен қоңырауға ___', blankRu:'взяла', blankRu_en:'answered', blankRu_uz:'javob berdim', blankRu_kk:'жауап бердім', gram:'전화를 받다 — «ответить на звонок»', gram_en:'전화를 받다 — “to answer the phone”', gram_uz:'전화를 받다 — «qoʻngʻiroqqa javob bermoq»', gram_kk:'전화를 받다 — «қоңырауға жауап беру»' },
+    { artist:'Super Junior', song:'Sorry, Sorry', songKo:'쏘리 쏘리', kind:'inspired', line:'약속에 늦어서 친구에게 ___', blank:'사과했어요', options:['수영했어요','운동했어요','사과했어요','청소했어요'], tr:'сагваэссоё', translation:'Я опоздала на встречу и ___ перед подругой', translation_en:'I was late for our meeting, so I ___ to my friend', translation_uz:'Uchrashuvga kechikib, doʻstimdan ___', translation_kk:'Кездесуге кешігіп, досымнан ___', blankRu:'извинилась', blankRu_en:'apologized', blankRu_uz:'uzr soʻradim', blankRu_kk:'кешірім сұрадым', gram:'사과하다 — «извиняться» (а 사과 — ещё и «яблоко»)', gram_en:'사과하다 — “to apologize” (사과 also means “apple”)', gram_uz:'사과하다 — «uzr soʻramoq» (사과 — «olma» ham)', gram_kk:'사과하다 — «кешірім сұрау» (사과 — «алма» деген де)' },
+    { artist:'KARA', song:'Mister', songKo:'미스터', kind:'inspired', line:'동네 빵집 아저씨는 정말 ___', blank:'친절해요', options:['친절해요','달아요','깊어요','매워요'], tr:'чхинджорэё', translation:'Дядя из пекарни в нашем районе очень ___', translation_en:'The man at our local bakery is really ___', translation_uz:'Mahallamizdagi nonvoyxona amakisi juda ___', translation_kk:'Біздің маңайдағы наубайхана ағайы өте ___', blankRu:'приветливый', blankRu_en:'kind', blankRu_uz:'mehribon', blankRu_kk:'мейірімді' }
   ];
-  let kpopScore = 0, kpopRound = 0, kpopTotal = 4, kpopPool = [];
+  // Официальные клипы к песням K-Pop Fill (ключ «артист|песня» → ID YouTube). Подобраны 08.12.2026 по
+  // каналам лейблов (HYBE LABELS, SMTOWN, JYP, YG, STARSHIP, 1theK, Sony Pictures Animation и др.),
+  // проверены oEmbed и пробным воспроизведением во встроенном плеере с нашего домена (91/91 играют;
+  // проверка — из Кореи: региональные блокировки РФ/УЗ/КЗ так не видны, поэтому рядом всегда «Открыть на YouTube»).
+  const KPOP_YT = {
+    "IU|Through the Night": "BzYnNdJhZQw",
+    "BTS|Spring Day": "xEeFrLSkMm8",
+    "BLACKPINK|How You Like That": "ioNng23DkIM",
+    "NewJeans|Ditto": "pSUydWEqKwE",
+    "TWICE|What is Love?": "i0p1bmr0EmE",
+    "BTS|Dynamite": "gdZLi9oWNZg",
+    "PSY|Gangnam Style": "9bZkp7q19f0",
+    "BIGBANG|Lies": "2Cv3phvP8Ro",
+    "IU|Good Day": "jeqdYqsrsA0",
+    "Girls’ Generation|Genie": "6SwiSpudKWI",
+    "BTS|DNA": "MBdVXkSdhwU",
+    "BTS|Boy With Luv": "XsX3ATc3FbA",
+    "Red Velvet|Red Flavor": "WyiIGEHQP8o",
+    "NewJeans|Hype Boy": "11cta61wi0g",
+    "IVE|LOVE DIVE": "Y8JFxS1HlDo",
+    "TWICE|Feel Special": "3ymwOvzhwHs",
+    "TWICE|Cheer Up": "c7rCyll5AeY",
+    "2NE1|I Am the Best": "j7_lSP8Vc3o",
+    "EXO|Growl": "I3dezFzsNss",
+    "BIGBANG|Fantastic Baby": "AAbokV76tkU",
+    "Girls’ Generation|Gee": "U7mPqycQ0tQ",
+    "IU|Celebrity": "0-q1KafFCLU",
+    "Wonder Girls|Tell Me": "BlHv3BbBv6A",
+    "SEVENTEEN|Very Nice": "J-wFp43XOrA",
+    "(G)I-DLE|Queencard": "7HDeem-JaSY",
+    "BLACKPINK|As If It’s Your Last": "Amq-qlqbjYA",
+    "ZICO|Any Song": "UuV2BmJ1p_I",
+    "BTS|Blood Sweat & Tears": "hmE9f-TEutc",
+    "BTS|Mikrokosmos": "Iq6RdCTLBd8",
+    "BTS|Butter": "WMweEpGlu_U",
+    "BTS|Fake Love": "7C2z4GqqS5E",
+    "BTS|Yet To Come": "kXpOEzNZ8hQ",
+    "BTS|Life Goes On": "-5q5mZbe3V8",
+    "Stray Kids|God’s Menu": "TQTlCHxyuu8",
+    "Stray Kids|Thunderous": "EaswWiwMVs8",
+    "Stray Kids|Back Door": "X-uJtV8ScYk",
+    "Stray Kids|S-Class": "JsOOis4bBFg",
+    "Stray Kids|MANIAC": "OvioeS1ZZ7o",
+    "Stray Kids|VENOM": "pM-jOfy_1jM",
+    "Stray Kids|Case 143": "jYSlpC6Ud2A",
+    "Stray Kids|Hellevator": "AdfIfFGCqgo",
+    "Stray Kids|Lose My Breath": "SQ1yPMTIwCU",
+    "Stray Kids|Levanter": "Fpgd3ac3_nM",
+    "TXT|Crown": "W3iSnJ663II",
+    "aespa|Supernova": "phuiiNCxRMg",
+    "ITZY|DALLA DALLA": "pNfTK39k55U",
+    "SEVENTEEN|God of Music": "zSQ48zyWZrY",
+    "BLACKPINK|Ice Cream": "vRXZj0DzXIA",
+    "NewJeans|Super Shy": "ArmDp-zijuc",
+    "BIGBANG|Haru Haru": "MzCbEdtNbJ0",
+    "Jung Kook|Seven": "QU9c0053UAU",
+    "ROSÉ & Bruno Mars|APT.": "ekr2nIex040",
+    "HUNTR/X|Golden": "yebNIHKAC4A",
+    "Saja Boys|Soda Pop": "983bBbJx0Mk",
+    "Saja Boys|Your Idol": "fGyTN5UjnL4",
+    "HUNTR/X|How It's Done": "QGsevnbItdU",
+    "ILLIT|Magnetic": "Vk5-c_v4gMU",
+    "ILLIT|Cherish (My Love)": "tbDGl7jEazA",
+    "RIIZE|Get A Guitar": "iUw3LPM7OBU",
+    "RIIZE|Love 119": "0TAAUWHo4Ec",
+    "LE SSERAFIM|ANTIFRAGILE": "pyf8cbqyfPs",
+    "LE SSERAFIM|Perfect Night": "hLvWy2b857I",
+    "LE SSERAFIM|EASY": "bNKXxwOQYB8",
+    "IVE|HEYA": "07EzMbVH3QE",
+    "IVE|I AM": "6ZUIwj3FgUY",
+    "IVE|After LIKE": "F0B7HDiY-10",
+    "ATEEZ|BOUNCY (K-HOT CHILLI PEPPERS)": "U0G5OA6ZH5w",
+    "aespa|Whiplash": "jWQx2f-CErU",
+    "aespa|Next Level": "4TWR90KJl84",
+    "aespa|Spicy": "Os_heh8vPfs",
+    "BABYMONSTER|SHEESH": "2wA_b6YHjqQ",
+    "TWS|plot twist": "hVAc1Vf2ITU",
+    "BOYNEXTDOOR|Earth, Wind & Fire": "u9nP3qXQA4o",
+    "ZEROBASEONE|In Bloom": "trzeUClQIIg",
+    "NewJeans|OMG": "_ZAgIHmHLdc",
+    "NewJeans|Cookie": "VOmIplFAGeg",
+    "NewJeans|Bubble Gum": "ft70sAYrFyY",
+    "IU|Love wins all": "JleoAppaxi0",
+    "IU|Blueming": "D1PvIWdJ8xo",
+    "IU|LILAC": "v7bnOxV4jAc",
+    "IU|Palette": "d9IxdwEFk1c",
+    "DAY6|Time of Our Life": "vnS_jn2uibs",
+    "Jimin|Like Crazy": "nOI67IDlNMQ",
+    "V|Winter Ahead": "HAWYOuMGkK0",
+    "LISA|Money": "dNCWe_6HAM8",
+    "SEVENTEEN|Super": "-GQg25oP0S4",
+    "TWICE|TALK THAT TALK": "k6jqx9kZgPM",
+    "ITZY|WANNABE": "fE2h3lGlOsk",
+    "SHINee|Ring Ding Dong": "roughtzsCDI",
+    "Super Junior|Sorry, Sorry": "x6QA3m58DQw",
+    "KARA|Mister": "pk6u-XepUFs"
+  };
+  // ── K-Pop Fill 2.0 (12.2026): лобби, режимы, серия, разбор после ответа ──
+  // Игра тарифа Master; на Базовом — KPOP_FREE_PER_DAY бесплатных партий в день (решение
+  // владельца 08.12.2026). Счётчик локальный, per-user / per-day — как у словаря (DICT_FREE_PER_DAY).
+  const KPOP_FREE_PER_DAY = 5;
+  function _kpopFreeState() {
+    const rec = UStore.get('kpopFree') || {};
+    const today = todayIsoDate();
+    return { today, used: rec.day === today ? (rec.used || 0) : 0 };
+  }
+  function kpopFreeLeft() {
+    if (planAtLeast('master')) return Infinity;
+    return Math.max(0, KPOP_FREE_PER_DAY - _kpopFreeState().used);
+  }
+  function _kpopConsumeFree() {
+    if (planAtLeast('master')) return;
+    const { today, used } = _kpopFreeState();
+    UStore.set('kpopFree', { day: today, used: used + 1 });
+    try { syncPlanBadges(); } catch (_) {}
+  }
+  // Можно начать партию: Master — всегда, Базовый — пока есть бесплатные; иначе апселл с пояснением
+  function _kpopGateOk() {
+    if (kpopFreeLeft() > 0) return true;
+    showPlanUpsell('master', 'K-Pop Fill', t('kpop.free.out', { n: KPOP_FREE_PER_DAY }));
+    return false;
+  }
+
+  const KPOP_LENS = [4, 8, 12];
+  // Строка годится для игры: есть пропуск, ответ и 2+ разных варианта, среди них ответ
+  // (customKpop приходит из общего узла — битую запись просто не берём)
+  function _kpopOk(q) {
+    return !!(q && typeof q.line === 'string' && q.line.includes('___') && q.blank
+      && Array.isArray(q.options) && q.options.includes(q.blank) && new Set(q.options).size >= 2);
+  }
+  function _kpopId(q) { return String(q.artist || '') + '|' + String(q.line || ''); }
+  function _kpopPrefs() {
+    const p = UStore.get('kpopPrefs') || {};
+    return {
+      len: (p.len === 'm' || KPOP_LENS.includes(p.len)) ? p.len : 4,
+      listen: !!p.listen,
+      bias: Array.isArray(p.bias) ? p.bias.filter(a => typeof a === 'string' && a) : []
+    };
+  }
+  // Артисты по числу строк (больше строк — раньше в списке)
+  function _kpopArtists() {
+    const m = new Map();
+    getKpopAll().filter(_kpopOk).forEach(q => m.set(q.artist, (m.get(q.artist) || 0) + 1));
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+  }
+  // «Мой биас»: только строки выбранных артистов; если их меньше 4 — честно играем со всеми
+  function _kpopPool(bias) {
+    const all = getKpopAll().filter(_kpopOk);
+    if (!bias || !bias.length) return all;
+    const set = new Set(bias);
+    const mine = all.filter(q => set.has(q.artist));
+    return mine.length >= 4 ? mine : all;
+  }
+  // Очередь без повторов: строки не повторяются, пока не пройдены все строки пула
+  // (UStore kpopSeen — id отвеченных строк). Круг пройден — отметки этого пула сбрасываем.
+  function _kpopQueue(pool, n) {
+    const seen = new Set(UStore.get('kpopSeen') || []);
+    const fresh = shuffleArr(pool.filter(q => !seen.has(_kpopId(q))));
+    if (n == null) return fresh.concat(shuffleArr(pool.filter(q => seen.has(_kpopId(q)))));   // марафон: сначала новые
+    let out = fresh.slice(0, n);
+    if (out.length < n) {
+      const taken = new Set(out.map(_kpopId));
+      out = out.concat(shuffleArr(pool.filter(q => !taken.has(_kpopId(q)))).slice(0, n - out.length));
+      const poolIds = new Set(pool.map(_kpopId));
+      UStore.set('kpopSeen', [...seen].filter(id => !poolIds.has(id)));
+    }
+    return out;
+  }
+  function _kpopMarkSeen(q) {
+    const arr = UStore.get('kpopSeen') || [];
+    const id = _kpopId(q);
+    if (!arr.includes(id)) { arr.push(id); UStore.set('kpopSeen', arr.slice(-800)); }
+  }
+  // Серия верных подряд: с 3-го подряд XP ×1,5, с 5-го — ×2
+  function _kpopMult(streak) { return streak >= 5 ? 2 : streak >= 3 ? 1.5 : 1; }
+  function _kpopBestKey(listen, marathon) { return 'kpop' + (listen ? '_listen' : '') + (marathon ? '_m' : ''); }
+
+  let _kp = null;   // состояние партии: { queue, marathon, listen, round, score, lives, streak, bestStreak, mistakes, opts, locked, answered, retry }
+
+  // ── Кассета (SVG, 12.2026): рисуется кодом — наклейка подписывается под каждую песню,
+  // катушки крутятся, пока звучит строка или клип. Фото не нужны, тёмная тема и все темы — без правок.
+  const KP_TONES = ['rose', 'coral', 'lilac', 'mint', 'gold'];
+  function _kpTone(artist) {
+    let h = 0;
+    for (const ch of String(artist || '')) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    return KP_TONES[h % KP_TONES.length];
+  }
+  // Надпись на наклейке: чем длиннее, тем мельче; очень длинную ужимаем до ширины наклейки
+  function _kpFitLabel(el, txt) {
+    if (!el) return;
+    const s = String(txt || '');
+    const n = [...s].length;
+    el.textContent = s;
+    el.setAttribute('font-size', String(n > 20 ? 12.5 : n > 15 ? 14 : n > 11 ? 16 : 19));
+    if (n > 24) { el.setAttribute('textLength', '166'); el.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
+    else { el.removeAttribute('textLength'); el.removeAttribute('lengthAdjust'); }
+  }
+  // label — надпись (в раунде — артист; название песни дописывается после ответа — до ответа оно
+  // в части строк подсказывало бы слово). progress 0..1 — сколько ленты перемоталось за партию.
+  function _kpCassette(label, opts) {
+    const o = opts || {};
+    const p = Math.max(0, Math.min(1, Number(o.progress) || 0));
+    const rl = (9 + 10 * (1 - p)).toFixed(1), rr = (9 + 10 * p).toFixed(1);
+    const reel = cx => `<g transform="translate(${cx} 82)"><g class="kp-reel"><circle class="kp-reel-hub" r="8.5"/><circle class="kp-reel-core" r="3"/>${
+      [0, 60, 120, 180, 240, 300].map(a => `<rect class="kp-reel-tooth" x="-1.2" y="-8.2" width="2.4" height="3.4" rx=".6" transform="rotate(${a})"/>`).join('')}</g></g>`;
+    const txt = String(label || '');
+    const n = [...txt].length;
+    const fs = n > 20 ? 12.5 : n > 15 ? 14 : n > 11 ? 16 : 19;
+    const fit = n > 24 ? ' textLength="166" lengthAdjust="spacingAndGlyphs"' : '';
+    return `<svg class="kp-cas kp-tone-${o.tone || 'rose'}${o.cls ? ' ' + o.cls : ''}" viewBox="0 0 220 140" aria-hidden="true" focusable="false">
+      <rect class="kp-cas-shell" x="1.5" y="1.5" width="217" height="137" rx="11"/>
+      <rect class="kp-cas-gloss" x="8" y="7" width="204" height="58" rx="7"/>
+      <rect class="kp-cas-label" x="20" y="13" width="180" height="40" rx="3"/>
+      <path class="kp-cas-rule" d="M30 46.5 H190"/>
+      <text class="kp-cas-txt kp-cas-a" x="110" y="39" text-anchor="middle" font-size="${fs}"${fit}>${escHtml(txt)}</text>
+      <text class="kp-cas-txt kp-cas-s" x="110" y="39" text-anchor="middle" font-size="16"></text>
+      <rect class="kp-cas-cover" x="22" y="17" width="176" height="29"/>
+      <rect class="kp-cas-win" x="46" y="60" width="128" height="44" rx="22"/>
+      <circle class="kp-cas-pack" cx="80" cy="82" r="${rl}"/><circle class="kp-cas-pack" cx="140" cy="82" r="${rr}"/>
+      ${reel(80)}${reel(140)}
+      <path class="kp-cas-foot" d="M44 138.5 L54 114 H166 L176 138.5 Z"/>
+      <circle class="kp-cas-hole" cx="78" cy="127" r="3.2"/><circle class="kp-cas-hole" cx="142" cy="127" r="3.2"/>
+      <circle class="kp-cas-screw" cx="11" cy="11" r="3"/><circle class="kp-cas-screw" cx="209" cy="11" r="3"/>
+      <circle class="kp-cas-screw" cx="11" cy="129" r="3"/><circle class="kp-cas-screw" cx="209" cy="129" r="3"/>
+    </svg>`;
+  }
+
+  let _kpArtOpen = false;     // лобби: список всех артистов раскрыт
+  let _kpLobbyFresh = false;  // лобби только что открыли — кассета «въезжает» один раз, не на каждый тап
   function startKpop() {
-    if (!requirePlan('master', 'K-Pop Fill')) return;
-    kpopScore = 0; kpopRound = 0; kpopPool = shuffleArr(getKpopAll()).slice(0, kpopTotal); renderKpop();
+    if (!_kpopGateOk()) return;
+    _kpArtOpen = false;
+    _kpLobbyFresh = true;
+    renderKpopLobby();
+  }
+  function kpopArtistsToggle() {
+    _kpArtOpen = !_kpArtOpen;
+    renderKpopLobby();
+  }
+  function renderKpopLobby() {
+    _kp = null;
+    try { stopSpeech(); } catch (_) {}
+    const fresh = _kpLobbyFresh;
+    _kpLobbyFresh = false;
+    const p = _kpopPrefs();
+    const arts = _kpopArtists();
+    const all = getKpopAll().filter(_kpopOk);
+    const biasSet = new Set(p.bias);
+    const biasCount = p.bias.length ? all.filter(q => biasSet.has(q.artist)).length : all.length;
+    const left = kpopFreeLeft();
+    const best = Best.get(_kpopBestKey(p.listen, false)), bestM = Best.get(_kpopBestKey(p.listen, true));
+    const press = on => `aria-pressed="${on ? 'true' : 'false'}"`;
+    const chip = (on, js, html) => `<button type="button" class="wt-chip${on ? ' active' : ''}" ${press(on)} onclick="${js}">${html}</button>`;
+    const mode = (on, js, ic, label) => `<button type="button" class="kp-mode${on ? ' active' : ''}" ${press(on)} onclick="${js}"><i class="fa-solid ${ic}" aria-hidden="true"></i><span>${label}</span><i class="fa-solid fa-circle-check kp-mode-ok" aria-hidden="true"></i></button>`;
+    const len = (on, js, label) => `<button type="button" class="kp-len${on ? ' active' : ''}" ${press(on)} onclick="${js}">${label}</button>`;
+    // артисты: свёрнуто — 3 самых «больших» и выбранные; раскрыто — все (индекс = позиция в _kpopArtists для kpopBias)
+    const list = arts.map((a, i) => ({ a: a[0], n: a[1], i })).filter((x, k) => _kpArtOpen || k < 3 || biasSet.has(x.a));
+    const sel = arts.map(a => a[0]).filter(a => biasSet.has(a));
+    const rowLabel = sel.length
+      ? t('kpop.bias.sel', { list: escHtml(sel.slice(0, 2).join(', ')) + (sel.length > 2 ? ` +${sel.length - 2}` : '') })
+      : t('kpop.bias.row');
+    // Перерисовка лобби меняет innerHTML — фокус с клавиатуры вернём на ту же кнопку (касание/мышь не трогаем)
+    let focusKey = null;
+    try {
+      const ae = document.activeElement;
+      if (ae && ae.closest && ae.closest('#game-modal') && ae.matches(':focus-visible')) focusKey = ae.getAttribute('onclick');
+    } catch (_) {}
+    gameModal(`
+      ${gameHeader('🎵 K-POP FILL', '노래 가사 채우기', 0, 0)}
+      <div class="kp-lobby">
+        <div class="kp-hero">
+          <div class="kp-hero-txt">
+            <h2 class="kp-hero-h">${t('kpop.lobby.title')}</h2>
+            <p class="kp-hero-t">${t('kpop.lobby.sub')}</p>
+            <div class="kp-hero-m">${t('kpop.lobby.count', { lines: all.length, artists: arts.length })}</div>
+          </div>
+          <div class="kp-hero-art${fresh ? ' is-hello' : ''}">${_kpCassette('K-POP FILL', { tone: 'rose', progress: .3 })}</div>
+        </div>
+        <div class="kp-sec">${t('kpop.mode')}</div>
+        <div class="kp-modes" role="group" aria-label="${t('kpop.mode')}">
+          ${mode(!p.listen, "kpopSetPref('listen', 0)", 'fa-book-open', t('kpop.mode.textL'))}
+          ${mode(p.listen, "kpopSetPref('listen', 1)", 'fa-headphones', t('kpop.mode.listenL'))}
+        </div>
+        <div class="kp-sec">${t('kpop.len')}</div>
+        <div class="kp-lens" role="group" aria-label="${t('kpop.len')}">
+          ${KPOP_LENS.map(n => len(p.len === n, `kpopSetPref('len', ${n})`, String(n))).join('')}
+          ${len(p.len === 'm', "kpopSetPref('len', 'm')", t('kpop.len.m'))}
+        </div>
+        ${p.len === 'm' ? `<div class="kp-note">${t('kpop.len.mHint')}</div>` : ''}
+        <div class="kp-sec">${t('kpop.bias')}</div>
+        <button type="button" class="kp-art-row${_kpArtOpen ? ' open' : ''}" aria-expanded="${_kpArtOpen ? 'true' : 'false'}" onclick="kpopArtistsToggle()">
+          <i class="fa-solid fa-music" aria-hidden="true"></i><span>${rowLabel}</span><i class="fa-solid fa-chevron-right kp-art-chev" aria-hidden="true"></i>
+        </button>
+        ${_kpArtOpen ? `<div class="kp-sec-m">${t('kpop.bias.hint')}</div>` : ''}
+        <div class="kp-chips kp-bias" role="group" aria-label="${t('kpop.bias')}">
+          ${_kpArtOpen ? chip(!p.bias.length, 'kpopBias(-1)', t('kpop.bias.all')) : ''}
+          ${list.map(x => chip(biasSet.has(x.a), `kpopBias(${x.i})`, `${escHtml(x.a)}${_kpArtOpen ? `<span class="kp-n">${x.n}</span>` : ''}`)).join('')}
+        </div>
+        ${p.bias.length && biasCount < 4 ? `<div class="kp-note kp-warn">${t('kpop.bias.few')}</div>` : ''}
+        <div class="kp-go">
+          ${left !== Infinity ? `<div class="kp-free"><i class="fa-solid fa-crown" aria-hidden="true"></i> ${t('kpop.free.left', { n: left, max: KPOP_FREE_PER_DAY })}</div>` : ''}
+          <button type="button" class="btn btn-rose btn-block kp-play" onclick="kpopPlay()">${t('kpop.start')}</button>
+        </div>
+        ${(best || bestM) ? `<div class="kp-best">${best ? `🏆 ${best.score}/${best.total}` : ''}${best && bestM ? ' · ' : ''}${bestM ? '🔥 ' + t('kpop.best.m', { n: bestM.score }) : ''}</div>` : ''}
+        <div class="kp-note kp-legal">${t('kpop.lobby.note')}</div>
+      </div>
+    `);
+    if (focusKey) {
+      const root = document.getElementById('game-modal');
+      const el = root && ([...root.querySelectorAll('[onclick]')].find(b => b.getAttribute('onclick') === focusKey) || root.querySelector('.kp-art-row'));
+      if (el) try { el.focus({ preventScroll: true }); } catch (_) {}
+    }
+  }
+  function kpopSetPref(k, v) {
+    const p = _kpopPrefs();
+    if (k === 'listen') p.listen = !!v;
+    else if (k === 'len') p.len = (v === 'm' || KPOP_LENS.includes(v)) ? v : 4;
+    UStore.set('kpopPrefs', p);
+    renderKpopLobby();
+  }
+  function kpopBias(i) {
+    const p = _kpopPrefs();
+    if (i < 0) p.bias = [];
+    else {
+      const a = (_kpopArtists()[i] || [])[0];
+      if (a) p.bias = p.bias.includes(a) ? p.bias.filter(x => x !== a) : p.bias.concat(a);
+    }
+    UStore.set('kpopPrefs', p);
+    renderKpopLobby();
+  }
+  // «Играть» / «Ещё раз»: новая партия по сохранённым настройкам (бесплатная партия Базового — здесь)
+  function kpopPlay() {
+    const p = _kpopPrefs();
+    if (p.listen) {
+      if (typeof getSettings === 'function' && !getSettings().sound) { toast(t('audio.soundOff'), 'var(--berry)'); return; }
+      if (!ttsProxyEnabled() && !('speechSynthesis' in window)) { toast(t('ui.000')); return; }
+    }
+    if (!_kpopGateOk()) return;
+    const pool = _kpopPool(p.bias);
+    if (!pool.length) { toast(t('ui.019')); return; }
+    const marathon = p.len === 'm';
+    const queue = _kpopQueue(pool, marathon ? null : p.len);
+    _kpopConsumeFree();
+    _kp = { queue, marathon, listen: p.listen, round: 0, score: 0, lives: 3, streak: 0, bestStreak: 0,
+            mistakes: [], opts: [], locked: false, answered: false, retry: false };
+    renderKpop();
+  }
+  // «Повторить ошибки»: только строки с ошибками этой партии; бесплатную партию не тратит,
+  // рекорд не пишет (custom-партия)
+  function kpopRetryMistakes() {
+    const prev = _kp;
+    if (!prev || !Array.isArray(prev.lastMistakes) || !prev.lastMistakes.length) { startKpop(); return; }
+    _kp = { queue: shuffleArr(prev.lastMistakes), marathon: false, listen: prev.listen, round: 0, score: 0, lives: 3,
+            streak: 0, bestStreak: 0, mistakes: [], opts: [], locked: false, answered: false, retry: true };
+    renderKpop();
+  }
+  function _kpopStreakHtml(s) {
+    return s.streak >= 3 ? t('kpop.streak', { n: s.streak, m: _kpopMult(s.streak) === 2 ? '2' : '1,5' }) : '';
   }
   function renderKpop() {
-    if (kpopRound >= kpopTotal) { gameModal(gameFinish(kpopScore, kpopTotal, 'K-Pop Fill', 'kpop', 'startKpop')); return; }
-    const q = kpopPool[kpopRound];
-    // Строки песен приходят и из customKpop (общий узел shared/*) — всё экранируем:
-    // текст — escHtml, аргументы onclick — jsStr (stored-XSS 09.2026; заодно кавычка
-    // вроде I'm больше не делает кнопки ответа мёртвыми).
-    const lineHtml = escHtml(q.line).replace('___', `<span style="display:inline-block; min-width:80px; border-bottom:2px dashed var(--gold); padding:0 8px; color:var(--gold); font-weight:700;">?</span>`);
-    const audioText = jsStr(q.line.replace('___', q.blank));
+    const s = _kp;
+    if (!s || !Array.isArray(s.queue)) { startKpop(); return; }
+    try { stopSpeech(); } catch (_) {}
+    if (s.round >= s.queue.length || (s.marathon && s.lives <= 0)) { kpopFinish(); return; }
+    const q = s.queue[s.round];
+    s.locked = false; s.answered = false;
+    s.opts = shuffleArr([...new Set(q.options)]);
+    // Название песни — только в разборе: в части строк оно само было ответом
+    const sub = `🎤 ${escHtml(q.artist)}`;
+    const head = s.marathon
+      ? gameHeader('🎵 K-POP FILL', sub, 0, 0)
+        + `<div class="kp-status"><span class="kp-lives" role="img" aria-label="${t('kpop.lives', { n: s.lives })}">${'❤️'.repeat(Math.max(0, s.lives))}${'🤍'.repeat(Math.max(0, 3 - s.lives))}</span><span>${t('kpop.mRound', { n: s.round + 1 })}</span></div>`
+      : gameHeader('🎵 K-POP FILL', sub, s.round, s.queue.length);
+    const lineHtml = escHtml(q.line).replace('___', '<span class="kp-gap">?</span>');
+    // лента перематывается за партию: левая бобина худеет, правая растёт (марафон — за ~25 строк)
+    const prog = s.marathon ? Math.min(1, s.round / 25) : s.round / Math.max(1, s.queue.length);
+    const cas = _kpCassette(q.artist, { tone: _kpTone(q.artist), progress: prog });
     gameModal(`
-      ${gameHeader('🎵 K-POP FILL', `${escHtml(q.artist)} — ${escHtml(q.song)}`, kpopRound, kpopTotal)}
-      <div style="background: var(--grad-berry); color:white; border-radius:18px; padding:18px 16px; text-align:center; margin-bottom:18px;">
-        <div style="font-size:9px; letter-spacing:.2em; color: var(--gold);">${t('ui.505')}</div>
-        <div class="ko" style="font-size:18px; font-weight:600; margin-top:10px; line-height:1.45;">${lineHtml}</div>
-        <div style="font-size:11.5px; color: rgba(255,255,255,.72); margin-top:8px; font-style:italic;">${escHtml(q.translation)}</div>
-        <button onclick="playSyllable('${audioText}', this)" class="btn" style="background:rgba(255,255,255,.15); color:white; margin-top:12px; padding:8px 14px; font-size:11px;"><i class="fa-solid fa-volume-up"></i> ${t('ui.222')}</button>
+      ${head}
+      <div class="kp-streak${s.streak >= 3 ? ' on' : ''}" id="kp-streak" aria-live="polite">${_kpopStreakHtml(s)}</div>
+      <div class="kp-stage${s.listen ? ' is-listen' : ''}">
+        <div class="kp-card kp-deck"><div class="kp-deck-in">
+          <div class="kp-deck-top">
+            <div class="kp-eyebrow">${s.listen ? t('kpop.listenPrompt') : t('kpop.fillPrompt')}</div>
+            ${s.listen ? '' : `<div class="kp-deck-art" id="kp-cas">${cas}</div>`}
+          </div>
+          ${s.listen
+            ? `<div class="kp-listen-box">
+                 <div class="kp-deck-art kp-art-big" id="kp-cas">${cas}</div>
+                 <button type="button" class="kp-listen-btn" id="kp-listen-btn" onclick="kpopSpeakLine(this)" aria-label="${t('ui.222')}"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
+               </div>`
+            : `<div class="ko kp-line">${lineHtml}</div><div class="kp-tr">${escHtml(skLoc(q, 'translation'))}</div>
+               <button type="button" class="kp-line-say" id="kp-line-say" onclick="kpopSpeakGap(this)" title="${escHtml(t('kpop.listenGapA'))}"><i class="fa-solid fa-volume-high" aria-hidden="true"></i><span>${t('kpop.listen')}</span></button>`}
+        </div></div>
+        <div class="kp-opts" id="kp-opts">
+          ${s.opts.map((o, i) => `<button type="button" class="btn btn-ghost ko kp-opt" data-i="${i}" onclick="kpopPick(${i})"><span class="kp-key" aria-hidden="true">${i + 1}</span><span class="kp-opt-t">${escHtml(o)}</span></button>`).join('')}
+        </div>
+        <div id="kp-after"></div>
+        <div class="kp-hint">${t('kpop.hint')}</div>
       </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        ${q.options.map(opt => `
-          <button onclick="pickKpop(this, '${jsStr(opt)}', '${jsStr(q.blank)}')" class="btn btn-ghost ko" style="padding:14px 10px; font-size:16px; font-weight:700; height:auto; flex-direction:column; gap:2px;">${escHtml(opt)}</button>
-        `).join('')}
-      </div>
-      <div style="text-align:center; font-size:11px; color:var(--soft); margin-top:14px;">${t('ui.506')}</div>
     `);
-  }
-  function pickKpop(el, picked, correct) {
-    const sibs = el.parentElement.children;
-    for (const s of sibs) s.style.pointerEvents = 'none';
-    if (picked === correct) {
-      el.style.background = 'rgba(132,196,116,.22)';
-      el.style.borderColor = 'var(--ok-ink)';
-      el.style.color = 'var(--ok-ink)';
-      el.classList.add('quiz-correct-pop');
-      kpopScore++;
-      addXp(15);
-      toast(`정답! ${escHtml(correct)} ✨`, 'var(--sage)');
-      setTimeout(() => { kpopRound++; renderKpop(); }, 1000);
-    } else {
-      el.style.background = 'var(--bad-bg)';
-      el.style.borderColor = 'var(--bad-line)';
-      el.style.color = 'var(--bad-ink)';
-      el.classList.add('quiz-wrong-shake');
-      for (const s of sibs) {
-        if (s.textContent.trim() === correct) {
-          s.style.background = 'rgba(132,196,116,.22)';
-          s.style.borderColor = 'var(--ok-ink)';
-          s.style.color = 'var(--ok-ink)';
-        }
-      }
-      setTimeout(() => { kpopRound++; renderKpop(); }, 1500);
+    clearTimeout(s._autoT);
+    if (s.listen) {
+      const r = s.round;
+      s._autoT = gameLater(() => {
+        if (_kp !== s || s.round !== r || s.answered) return;
+        const b = document.getElementById('kp-listen-btn');
+        if (!b || b.dataset.playing) return;   // уже играет (нажали сами) — не выключаем
+        kpopSpeakLine(b);
+      }, 350);
     }
+  }
+  // Озвучка всей строки (с ответом): в режиме «На слух» — само задание, иначе — в разборе.
+  // Клип и строка вместе не звучат: открытый клип закрываем.
+  function kpopSpeakLine(btn) {
+    const s = _kp;
+    const q = s && Array.isArray(s.queue) ? s.queue[s.round] : null;
+    if (!q) return;
+    _kpopClipClose();
+    playSyllable(q.line.replace('___', q.blank), btn || null);
+  }
+  // «Послушать» на карточке (режим «Текст»): до ответа строка звучит кусками, а на месте
+  // пропуска — пауза, чтобы слово не подсказывать; после ответа та же кнопка читает строку целиком.
+  const KP_GAP_PAUSE_MS = 800;
+  function kpopSpeakGap(btn) {
+    const s = _kp;
+    const q = s && Array.isArray(s.queue) ? s.queue[s.round] : null;
+    if (!q) return;
+    if (s.answered) { kpopSpeakLine(btn); return; }
+    const parts = String(q.line || '').split('___').map(p => p.trim().split(' ').filter(Boolean).join(' '));
+    // знак сразу после пропуска («___? 어제…») переносим в конец предыдущего куска: «이 옷?» — пауза — «어제 샀어요»
+    for (let k = 1; k < parts.length; k++) {
+      while (parts[k] && '?!.,…~'.includes(parts[k][0])) {
+        if (parts[k - 1]) parts[k - 1] += parts[k][0];
+        parts[k] = parts[k].slice(1).trim();
+      }
+    }
+    const lead = parts.length > 1 && !parts[0];          // пропуск в самом начале — сперва пауза
+    const segs = parts.filter(Boolean);
+    if (!segs.length) return;
+    // те же проверки и переключатель «нажал ещё раз — стоп», что в playSyllable
+    if (!ttsProxyEnabled() && !('speechSynthesis' in window)) { toast(t('ui.000')); return; }
+    if (typeof getSettings === 'function' && !getSettings().sound) { toast(t('audio.soundOff'), 'var(--berry)'); return; }
+    if (btn && btn === currentBtn && btn.dataset.playing) { stopSpeech(); return; }
+    stopSpeech();
+    const slow = !!(typeof getSettings === 'function' && getSettings().slowVoice);
+    currentBtn = btn || null;
+    setBtnPlaying(btn, true);
+    const gen = _koGen, round = s.round;
+    // следующие куски подгружаем заранее, пока звучит первый, — пауза не растягивается на загрузку
+    if (_ttsUseProxy() && !_ttsProxyStuck()) segs.slice(1).forEach(p => { _ttsFetchUrl(p, slow, TTS_VOICE_F).catch(() => {}); });
+    const done = () => { if (currentBtn === btn) { setBtnPlaying(btn, false); currentUtter = null; currentBtn = null; } };
+    let i = 0;
+    const next = () => {
+      if (gen !== _koGen || _kp !== s || s.round !== round) return;   // остановили / новый раунд
+      const text = segs[i++];
+      _koSpeakOne(text, { slow, pitch: 1.05, voice: TTS_VOICE_F }, () => {
+        if (gen !== _koGen) return;
+        if (i < segs.length) gameLater(next, KP_GAP_PAUSE_MS); else done();
+      });
+    };
+    if (lead) gameLater(next, KP_GAP_PAUSE_MS); else next();
+  }
+  function kpopPick(i) {
+    const s = _kp;
+    if (!s || !Array.isArray(s.queue) || s.locked) return;   // второй клик / Enter / клавиша — не считаем
+    const q = s.queue[s.round];
+    const picked = s.opts[i];
+    if (!q || picked == null) return;
+    s.locked = true; s.answered = true;
+    const ok = picked === q.blank;
+    document.querySelectorAll('#kp-opts .kp-opt').forEach(b => {
+      const bi = +b.dataset.i;
+      b.disabled = true;
+      if (s.opts[bi] === q.blank) b.classList.add('is-ok', ...(ok && bi === i ? ['quiz-correct-pop'] : []));
+      else if (bi === i) b.classList.add('is-bad', 'quiz-wrong-shake');
+    });
+    _kpopMarkSeen(q);
+    if (ok) {
+      s.score++; s.streak++; s.bestStreak = Math.max(s.bestStreak, s.streak);
+      addXp(Math.round(15 * _kpopMult(s.streak)));
+    } else {
+      s.streak = 0;
+      if (s.marathon) s.lives--;
+      if (!s.mistakes.includes(q)) s.mistakes.push(q);
+      const lv = document.querySelector('.kp-lives');
+      if (lv) { lv.textContent = '❤️'.repeat(Math.max(0, s.lives)) + '🤍'.repeat(Math.max(0, 3 - s.lives)); lv.setAttribute('aria-label', t('kpop.lives', { n: Math.max(0, s.lives) })); }
+    }
+    const sk = document.getElementById('kp-streak');
+    if (sk) { sk.classList.toggle('on', s.streak >= 3); sk.textContent = _kpopStreakHtml(s); }
+    _kpopShowAfter(q, ok, picked);
+  }
+  // Разбор после ответа: итог и XP, вся строка с выделенным словом и перевод, «твой ответ /
+  // верный ответ» (слово с транскрипцией и значением, ♡ в «Мои слова»), подсказка по грамматике,
+  // «Послушать» и «Дальше», песня и официальный клип (по кнопке). На кассете дописывается песня.
+  function _kpopShowAfter(q, ok, picked) {
+    const s = _kp;
+    const box = document.getElementById('kp-after');
+    if (!box) return;
+    const wRu = String(skLoc(q, 'blankRu') || '');
+    const tr = String(skLoc(q, 'translation') || '');
+    const full = escHtml(q.line).replace('___', `<mark class="kp-mark">${escHtml(q.blank)}</mark>`);
+    const trFull = tr.includes('___') && wRu ? escHtml(tr).replace('___', `<b>${escHtml(wRu)}</b>`) : escHtml(tr);
+    const translit = trLoc({ tr: q.tr || '', ko: q.blank });
+    const gram = String(skLoc(q, 'gram') || '');
+    const last = s.round + 1 >= s.queue.length || (s.marathon && s.lives <= 0);
+    const xp = ok ? Math.round(15 * _kpopMult(s.streak)) : 0;   // столько же, сколько начислил kpopPick
+    const yt = _kpYtId(q);
+    const songName = `${escHtml(q.artist)} — ${escHtml(q.song || '')}${q.songKo ? ` <span class="ko">(${escHtml(q.songKo)})</span>` : ''}`;
+    const songLine = q.kind === 'quote' ? songName : t('kpop.basedOn', { song: songName });
+    const yours = ok ? '' : `
+          <div class="kp-ans is-bad">
+            <div class="kp-ans-l"><i class="fa-solid fa-xmark" aria-hidden="true"></i> ${t('kpop.yours')}</div>
+            <div class="kp-ans-w"><span class="ko kp-word-ko">${escHtml(picked == null ? '' : picked)}</span></div>
+          </div>`;
+    box.innerHTML = `
+      <div class="kp-after ${ok ? 'ok' : 'bad'}" role="status">
+        <div class="kp-res-head">
+          <span class="kp-res-ic" aria-hidden="true"><i class="fa-solid ${ok ? 'fa-check' : 'fa-xmark'}"></i></span>
+          <span class="kp-verdict">${ok ? t('kpop.ok2') : t('kpop.bad2')}</span>
+          ${ok ? `<span class="kp-res-xp">+${xp} XP</span>` : ''}
+        </div>
+        ${s.listen ? `<div class="ko kp-full">${full}</div>${trFull ? `<div class="kp-tr2">${trFull}</div>` : ''}` : ''}
+        <div class="kp-ans-row${ok ? '' : ' two'}">${yours}
+          <div class="kp-ans is-ok">
+            <div class="kp-ans-l"><i class="fa-solid fa-check" aria-hidden="true"></i> ${t('kpop.right')}</div>
+            <div class="kp-ans-w"><span class="ko kp-word-ko">${escHtml(q.blank)}</span>${translit ? `<span class="kp-word-tr">[${escHtml(translit)}]</span>` : ''}${wRu ? `<span class="kp-word-ru">${escHtml(wRu)}</span>` : ''}</div>
+            ${wordHeartBtn(q.blank, wRu, q.tr || '', '🎵', 'kpop')}
+          </div>
+        </div>
+        ${gram ? `<div class="kp-gram">💡 ${escHtml(gram)}</div>` : ''}
+        <div class="kp-acts">
+          <button type="button" class="btn btn-ghost kp-say" onclick="kpopSpeakLine(this)"><i class="fa-solid fa-volume-up" aria-hidden="true"></i> <span>${t('kpop.listen')}</span></button>
+          <button type="button" class="btn btn-rose" id="kp-next" onclick="kpopNext()">${last ? t('kpop.toResult') : t('common.next')}</button>
+        </div>
+        <div class="kp-songrow">
+          <div class="kp-song"><i class="fa-solid fa-music" aria-hidden="true"></i><span>${songLine}</span></div>
+          ${yt ? `<div class="kp-clip-acts">
+            <button type="button" class="kp-clip-btn" id="kp-clip-btn" aria-expanded="false" aria-controls="kp-clip" onclick="kpopClip()"><i class="fa-brands fa-youtube" aria-hidden="true"></i> <span>${t('kpop.clip')}</span></button>
+            <a class="kp-yt-link" href="https://www.youtube.com/watch?v=${yt}" target="_blank" rel="noopener noreferrer">${escHtml(t('pod.openYt'))} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+          </div>` : ''}
+        </div>
+        <div class="kp-clip" id="kp-clip" hidden></div>
+      </div>`;
+    tagInteractive(box);
+    // Текстовый режим: строка в карточке задания «защёлкивается» — вместо «?» верное слово, в переводе — его
+    // значение (полная строка в разборе не повторяется). «На слух»: строки на карточке нет — она в разборе.
+    const stage = document.querySelector('#game-modal .kp-stage');
+    if (stage) stage.classList.add('is-answered', ok ? 'is-ok' : 'is-bad');
+    const gap = document.querySelector('#game-modal .kp-line .kp-gap');
+    if (gap) { gap.textContent = q.blank; gap.classList.add('is-filled'); }
+    const trEl = document.querySelector('#game-modal .kp-deck .kp-tr');
+    if (trEl && trFull) trEl.innerHTML = trFull;
+    // кассета: на наклейке «дописывается» песня; верный ответ — катушки крутятся, кассета подпрыгивает
+    const cas = document.querySelector('#kp-cas .kp-cas');
+    if (cas) {
+      _kpFitLabel(cas.querySelector('.kp-cas-s'), q.song || q.artist || '');
+      cas.classList.add('is-rev');
+      if (ok) { cas.classList.add('is-spin', 'is-bop'); gameLater(() => cas.classList.remove('is-spin', 'is-bop'), 1600); }
+    }
+    try { box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
+  }
+  // Официальный клип песни (YouTube, встраивание через youtube-nocookie, как в «Подкастах»).
+  // ID — только из своей таблицы KPOP_YT (строки из общего узла customKpop клип не задают).
+  function _kpYtId(q) {
+    if (!q) return null;
+    const k = String(q.artist || '') + '|' + String(q.song || '');
+    const id = Object.prototype.hasOwnProperty.call(KPOP_YT, k) ? KPOP_YT[k] : null;
+    return typeof id === 'string' && /^[\w-]{11}$/.test(id) ? id : null;
+  }
+  function _kpopClipClose() {
+    const box = document.getElementById('kp-clip');
+    if (box && !box.hidden) { box.hidden = true; box.innerHTML = ''; }
+    const b = document.getElementById('kp-clip-btn');
+    if (b) { b.setAttribute('aria-expanded', 'false'); const sp = b.querySelector('span'); if (sp) sp.textContent = t('kpop.clip'); }
+    const st = document.querySelector('#game-modal .kp-stage');
+    if (st) st.classList.remove('is-clip');
+  }
+  function kpopClip() {
+    const s = _kp;
+    const q = s && Array.isArray(s.queue) && s.answered ? s.queue[s.round] : null;
+    const id = _kpYtId(q);
+    const box = document.getElementById('kp-clip');
+    if (!id || !box) return;
+    if (!box.hidden) { _kpopClipClose(); return; }
+    try { stopSpeech(); } catch (_) {}
+    box.innerHTML = `<div class="kp-clip-frame"><iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1" title="${escHtml(String(q.artist || '') + ' — ' + String(q.song || ''))}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
+    box.hidden = false;
+    const b = document.getElementById('kp-clip-btn');
+    if (b) { b.setAttribute('aria-expanded', 'true'); const sp = b.querySelector('span'); if (sp) sp.textContent = t('kpop.clipClose'); }
+    const st = document.querySelector('#game-modal .kp-stage');
+    if (st) st.classList.add('is-clip');
+    try { box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
+  }
+  function kpopNext() {
+    const s = _kp;
+    if (!s || !s.answered) return;
+    s.round++;
+    renderKpop();
+  }
+  function kpopFinish() {
+    const s = _kp;
+    const answered = Math.max(1, s.round);
+    const lastMistakes = s.mistakes.slice();
+    const label = s.retry ? t('kpop.retryLabel')
+      : (s.marathon ? t('kpop.mLabel') : 'K-Pop Fill') + (s.listen ? ' · ' + t('kpop.mode.listenShort') : '');
+    let extra = '';
+    if (s.marathon) extra += `<div class="kp-fin-m">${t('kpop.m.result', { n: s.score, streak: s.bestStreak })}</div>`;
+    if (lastMistakes.length) extra += `<button type="button" class="btn btn-ghost btn-block" style="margin-top:12px;" onclick="kpopRetryMistakes()">${t('kpop.retry', { n: lastMistakes.length })}</button>`;
+    const left = kpopFreeLeft();
+    if (left !== Infinity) extra += `<div class="kp-free kp-free-fin"><i class="fa-solid fa-crown" aria-hidden="true"></i> ${t('kpop.free.left', { n: left, max: KPOP_FREE_PER_DAY })}</div>`;
+    extra += `<button type="button" class="btn btn-ghost btn-block" style="margin-top:8px;" onclick="startKpop()">${t('kpop.setup')}</button>`;
+    _kp = { lastMistakes, listen: s.listen };   // партия закрыта; ошибки — для «Повторить ошибки»
+    gameModal(gameFinish(s.score, answered, label, 'kpop', 'kpopPlay', {
+      custom: s.retry,
+      bestKey: s.retry ? null : _kpopBestKey(s.listen, s.marathon),
+      extraHtml: extra
+    }));
+    if (s.retry) {
+      // «Продолжить» на Главной запускает обычную партию по настройкам лобби — и подпись такая же
+      const p = _kpopPrefs();
+      setLastGame((p.len === 'm' ? t('kpop.mLabel') : 'K-Pop Fill') + (p.listen ? ' · ' + t('kpop.mode.listenShort') : ''), 'kpopPlay()');
+    }
+  }
+  // Клавиатура на ПК: 1–4 — вариант, Enter — «Дальше» (если фокус не на другой кнопке)
+  document.addEventListener('keydown', e => {
+    if (!_kp || !Array.isArray(_kp.queue) || !document.getElementById('kp-opts')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    const ae = document.activeElement, tag = (ae && ae.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (document.querySelector('.modal-bg')) return;   // поверх игры открыто окно (апселл, подтверждение)
+    if (/^[1-4]$/.test(e.key)) {
+      if (!_kp.locked && +e.key <= _kp.opts.length) { e.preventDefault(); kpopPick(+e.key - 1); }
+    } else if (e.key === 'Enter' && !e.defaultPrevented && _kp.answered && document.getElementById('kp-next')) {
+      const onCtl = ae && ae !== document.body && ae.closest && ae.closest('a[href],button,[role="button"],input,select,textarea');
+      if (onCtl) return;
+      e.preventDefault(); kpopNext();
+    }
+  });
+  // Приложение/иконка на экране: свернули или заблокировали экран — клип закрываем (фоновое воспроизведение YouTube запрещено)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    let app = !!window.KMTTS || !!navigator.standalone;
+    try { app = app || matchMedia('(display-mode: standalone)').matches; } catch (_) {}
+    if (app) try { _kpopClipClose(); } catch (_) {}
+  });
+
+  // Значки тарифа на карточках платных игр экрана «Игры» (сейчас — K-Pop Fill, Master).
+  // Master и выше значок не видят; Базовый видит «👑 Master · ещё N сегодня».
+  function syncPlanBadges() {
+    document.querySelectorAll('.gcv-plan[data-plan]').forEach(el => {
+      const want = el.dataset.plan;
+      if (!PLANS[want] || planAtLeast(want)) { el.hidden = true; el.textContent = ''; return; }
+      // бесплатные партии в день есть только у K-Pop; другой платной игре — просто значок тарифа
+      const isKpop = !!el.closest('[data-game-key="kpop"]');
+      const left = isKpop ? kpopFreeLeft() : 0;
+      el.hidden = false;
+      el.innerHTML = `<i class="fa-solid fa-crown" aria-hidden="true"></i> ${escHtml(PLANS[want].name)}`
+        + (isKpop ? ` · ${left > 0 ? t('games.plan.left', { n: left }) : t('games.plan.none')}` : '');
+      el.title = isKpop ? t('games.plan.title', { n: KPOP_FREE_PER_DAY }) : '';
+    });
   }
 
   // ── Game 5: Memory Match (Парные карточки) ──
@@ -42846,7 +44103,7 @@
     // карточки «петь» — верная на вид пара не принималась бы (совпадение идёт по id).
     const _memSeenRu = new Set();
     memoryData = (memCustom || gameWordPool()).filter(_wShort)
-      .map(w => ({ ko:w.ko, ru:_gameGloss(w.ru) }))
+      .map(w => ({ ko:w.ko, ru:_gameGloss(wGloss(w) || w.ru) }))
       .filter(p => p.ru && !_memSeenRu.has(p.ru) && (_memSeenRu.add(p.ru), true));
     if (memoryData.length < 3) { toast(t('ui.019')); return; }
     // Всегда 8 пар = 16 карточек = ровная сетка 4×4
@@ -42864,7 +44121,7 @@
     if (memMatched >= memPairs) {
       const efficient = memMoves <= memPairs + 2;
       const score = efficient ? memPairs : Math.max(0, memPairs - Math.floor((memMoves - memPairs) / 2));
-      gameModal(gameFinish(score, memPairs, `${t('ui.r069', {moves: memMoves})}`, 'memory', memCustom ? 'replayMemoryCustom' : 'startMemory'));
+      gameModal(gameFinish(score, memPairs, `${t('ui.r069', {moves: memMoves})}`, 'memory', memCustom ? 'replayMemoryCustom' : 'startMemory', { custom: !!memCustom }));
       return;
     }
     const cardsHtml = memCards.map(c => {
@@ -42904,13 +44161,13 @@
       const mv = document.getElementById('mem-moves'); if (mv) mv.textContent = memMoves;
       const [a, b] = memFlipped;
       memFlipped = [];
-      setTimeout(() => {
+      gameLater(() => {
         if (a.id === b.id && a.side !== b.side) {
           a.matched = true; b.matched = true; memMatched++; addXp(5);
           _memCardEl(a.idx)?.classList.add('matched');
           _memCardEl(b.idx)?.classList.add('matched');
           const fn = document.getElementById('mem-found'); if (fn) fn.textContent = memMatched;
-          if (memMatched >= memPairs) setTimeout(renderMemory, 650); // экран финиша
+          if (memMatched >= memPairs) gameLater(renderMemory, 650); // экран финиша
         } else {
           a.flipped = false; b.flipped = false;
           _memCardEl(a.idx)?.classList.remove('flipped'); // переворот обратно
@@ -43384,7 +44641,7 @@
   let trScore = 0, trRound = 0, trTotal = 6, trPool = [];
   function startTranslate(customList) {
     trCustom = Array.isArray(customList) && customList.length ? customList : null;
-    translateData = (trCustom || gameWordPool()).filter(_wForChoice).map(w => ({ ru:_gameGloss(w.ru), ko:w.ko }));
+    translateData = (trCustom || gameWordPool()).filter(_wForChoice).map(w => ({ ru:_gameGloss(wGloss(w) || w.ru), ko:w.ko }));
     if (translateData.length < 4) { toast(t('ui.019')); return; }
     trTotal = Math.min(scaledRounds(6), translateData.length);
     trScore = 0; trRound = 0;
@@ -43393,7 +44650,7 @@
   }
   function replayTranslateCustom() { startTranslate(trCustom); }
   function renderTranslate() {
-    if (trRound >= trTotal) { gameModal(gameFinish(trScore, trTotal, t('games.c.tr'), hardcoreOn() ? 'hc_translate' : 'translate', trCustom ? 'replayTranslateCustom' : 'startTranslate')); return; }
+    if (trRound >= trTotal) { gameModal(gameFinish(trScore, trTotal, t('games.c.tr'), hardcoreOn() ? 'hc_translate' : 'translate', trCustom ? 'replayTranslateCustom' : 'startTranslate', { custom: !!trCustom })); return; }
     const correct = trPool[trRound];
     // Exclude distractors that share the answer's RU meaning — otherwise the
     // prompt «как будет мама?» could show two valid Korean answers (어머니/엄마),
@@ -43401,18 +44658,25 @@
     const usedRu = new Set([correct.ru]);
     const wrong = [];
     for (const p of shuffleArr(translateData)) {
-      if (p.ko === correct.ko || usedRu.has(p.ru)) continue;
+      if (p.ko === correct.ko || usedRu.has(p.ru) || _ruClash(p.ru, correct.ru) || _koClash(p.ko, correct.ko)) continue;
       usedRu.add(p.ru);
       wrong.push(p);
       if (wrong.length >= 3) break;
+    }
+    // маленький свой набор: добираем до 4, но второй верный ответ (тот же смысл) не допускаем
+    for (const p of shuffleArr(translateData)) {
+      if (wrong.length >= 3) break;
+      if (wrong.includes(p) || p.ko === correct.ko || p.ru === correct.ru || _ruClash(p.ru, correct.ru) || _koSoundKey(p.ko) === _koSoundKey(correct.ko)) continue;
+      wrong.push(p);
     }
     const choices = shuffleArr([correct, ...wrong]);
     gameModal(`
       ${gameHeader(t('s8.h.tr'), t('s8.tr.sub'), trRound, trTotal, null, hardcoreOn())}
       <div style="text-align:center; margin-bottom:18px; position:relative; padding-top:6px;">
-        ${wordHeartBtn(correct.ko, correct.ru, '', '🌸', 'translate')}
+        <!-- ♡ у задания убран (12.2026): тост «… сохранено» показывал корейский ответ до выбора.
+             Слово сохраняется ♡ на варианте — после ответа верный подсвечен. -->
         <div style="font-size:11px; color:var(--soft); letter-spacing:.16em;">${t('ui.517')}</div>
-        <div class="display" style="font-size:30px; color:var(--berry); margin-top:6px;">«${escHtml(correct.ru)}»</div>
+        <div class="display" style="font-size:30px; color:var(--berry); margin-top:6px;">«${escHtml(_trPrompt(correct.ru))}»</div>
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
         ${choices.map(c => `
@@ -43434,7 +44698,7 @@
       el.classList.add('quiz-correct-pop');
       trScore++; addXp(10);
       recordWordSeen(correct);
-      setTimeout(() => { trRound++; renderTranslate(); }, 1500);
+      gameLater(() => { trRound++; renderTranslate(); }, 1500);
     } else {
       el.style.background = 'var(--bad-bg)';
       el.style.borderColor = 'var(--bad-line)';
@@ -43496,7 +44760,7 @@
       el.style.borderColor = 'var(--ok-ink)';
       el.classList.add('quiz-correct-pop');
       numScore++; addXp(8);
-      setTimeout(() => { numRound++; renderNumbers(); }, 700);
+      gameLater(() => { numRound++; renderNumbers(); }, 700);
     } else {
       el.style.background = 'var(--bad-bg)';
       el.style.borderColor = 'var(--bad-line)';
@@ -43507,7 +44771,7 @@
           s.style.borderColor = 'var(--ok-ink)';
         }
       }
-      setTimeout(() => { numRound++; renderNumbers(); }, 1200);
+      gameLater(() => { numRound++; renderNumbers(); }, 1200);
     }
   }
 
@@ -43661,7 +44925,7 @@
       el.style.borderColor = 'var(--ok-ink)';
       el.classList.add('quiz-correct-pop');
       ptScore++; addXp(6);
-      setTimeout(() => { ptRound++; renderParticles(); }, 2200);
+      gameLater(() => { ptRound++; renderParticles(); }, 2200);
     } else {
       el.style.background = 'var(--bad-bg)';
       el.style.borderColor = 'var(--bad-line)';
@@ -44050,7 +45314,7 @@
     });
     if (ok) { lkScore++; addXp(6); }
     _lkCur = null;
-    setTimeout(() => { lkRound++; renderLinks(); }, ok ? 1200 : 2200);
+    gameLater(() => { lkRound++; renderLinks(); }, ok ? 1200 : 2200);
   }
 
   // ═══════════════ ФАЗА T3: игра «Порядок» (문장 배열, тапами) ═══════════════
@@ -44121,7 +45385,7 @@
       resEl.style.color = ok ? 'var(--ok-ink)' : 'var(--bad-ink)';
       resEl.textContent = ok ? t('wordorder.correct') : t('wordorder.wrong', { order: cur.correctOrder.join('-') });
     }
-    setTimeout(() => { woRound++; renderWordOrder(); }, ok ? 1400 : 2400);
+    gameLater(() => { woRound++; renderWordOrder(); }, ok ? 1400 : 2400);
   }
 
   // ═══════════════ ФАЗА T3: TOPIK-колоды слов в существующих играх ═══════════════
@@ -44407,7 +45671,7 @@
     const resEl = document.getElementById('nda-result');
     if (ok) { ndaScore++; addXp(6); if (resEl) { resEl.style.color = 'var(--ok-ink)'; resEl.textContent = t('nda.correct'); } }
     else if (resEl) { resEl.style.color = 'var(--bad-ink)'; resEl.innerHTML = t('nda.wrong', { answer: escHtml(item.plain) }); }
-    setTimeout(() => { ndaRound++; renderNdaDrill(); }, ok ? 1200 : 2600);
+    gameLater(() => { ndaRound++; renderNdaDrill(); }, ok ? 1200 : 2600, 'topik-drill-modal');
   }
   function ndaDrillFinishHtml() {
     const xp = ndaScore * 6;
@@ -44569,7 +45833,7 @@
       sntScore++; addXp(20);
       if (why) why.innerHTML = `<span class="ko" style="color:var(--ok-ink); font-weight:800; font-size:17px;">정답!</span> <span class="ko" style="color:var(--berry); font-weight:700;">${escHtml(correct)}</span> — ${escHtml(skLoc(item, 'ru'))} ✨`;
       try { if (typeof getSettings !== 'function' || getSettings().sound) playSyllable(correct); } catch (_) {}
-      setTimeout(() => { sntRound++; renderSentence(); }, 1800);
+      gameLater(() => { sntRound++; renderSentence(); }, 1800);
     } else {
       if (why) why.innerHTML = `<span class="ko" style="color:var(--bad-ink); font-weight:700;">${escHtml(guess)}</span> ✗<br><span style="font-size:12.5px;">${t('build.answerIs')} <span class="ko" style="color:var(--berry); font-weight:800;">${escHtml(correct)}</span> — ${escHtml(skLoc(item, 'ru'))}</span>`;
       quizNextButton(() => { sntRound++; renderSentence(); });
@@ -44593,7 +45857,7 @@
     // NB: НЕ называть локальную `t` — это затеняет функцию перевода t() и роняет
     // строку выше ReferenceError'ом на экране итогов (класс [[i18n-t-shadowing-bug-class]]).
     const cur = dictPool[dictRound];
-    setTimeout(() => playSyllable(buildSyllable(cur.c, cur.v), null), 350);
+    gameLater(() => playSyllable(buildSyllable(cur.c, cur.v), null), 350);
   }
   function drawDictation() {
     const cur = dictPool[dictRound];
@@ -44639,7 +45903,7 @@
     } else {
       toast(t('ui.525', {answer: `${answer} [${(translitMap[cur.c]||'')+(translitMap[cur.v]||'')}]`}));
     }
-    setTimeout(() => { dictRound++; renderDictation(); }, 1100);
+    gameLater(() => { dictRound++; renderDictation(); }, 1100);
   }
 
   // ── Игра «Пиши буквы» (따라쓰기): порядок черт со стрелками, как в прописях Madie ──
@@ -44944,6 +46208,8 @@
     const lw = Math.max(9, s * 0.05);
     const pal = _writePalette(); // резолвим один раз на запуск анимации, не каждый кадр (getComputedStyle дорог)
     const paint = () => {
+      // Игру закрыли / перешли к финишу — холста нет: цикл кадров останавливаем (телефон грелся)
+      if (!ghost.isConnected) { _writeAnim = 0; return; }
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, ghost.width, ghost.height);
       g.scale(dpr, dpr);
@@ -45015,7 +46281,7 @@
           v.style.color = 'var(--sage)';
           v.textContent = lastSyl ? `잘했어! ${it.word.ko} — ${_writeWordMeaning(it.word)} ✨` : t('s9.write.allOk');
         }
-        setTimeout(() => { writeRound++; renderWriting(); }, lastSyl ? 1400 : 900);
+        gameLater(() => { writeRound++; renderWriting(); }, lastSyl ? 1400 : 900);
       } else if (v) {
         v.style.color = 'var(--soft)';
         v.innerHTML = t('ui.532', {no: `<span id="write-stroke-no">${writeStrokeIdx + 1}</span>`, total: _writeStrokes.length});
@@ -46497,10 +47763,16 @@
       toast(t('ob.regToast'), 'var(--berry)');
     }
   }
+  // Цветовая тема до нажатия «Включить» — «Вернуть светлую» возвращает и её
+  let _obPrevColorTheme = null;
   function obEnableDark() {
     const s = getSettings();
     s.darkTheme = !s.darkTheme;
     if (s.darkAuto) s.darkAuto = false; // ручной выбор главнее «авто ночью»
+    // Питч показывается парням: тёмная включается сразу в цветах флага Кореи («Корея»),
+    // а не в розовой Madie. Если тему уже выбрали сами — не трогаем.
+    if (s.darkTheme && (!s.colorTheme || s.colorTheme === 'madie')) { _obPrevColorTheme = s.colorTheme || 'madie'; s.colorTheme = 'korea'; }
+    else if (!s.darkTheme && _obPrevColorTheme !== null) { s.colorTheme = _obPrevColorTheme; _obPrevColorTheme = null; }
     UStore.set('settings', s);
     applySettings();
     toast(s.darkTheme ? t('ob.darkOnToast') : t('ob.lightToast'), 'var(--berry)');
@@ -46658,13 +47930,15 @@
         ${levelLine}
         ${planCard}
         ${_obGender === 'm' && !getSettings().darkTheme ? `
-        <div class="card card-padded" style="margin:0 0 14px; display:flex; align-items:center; gap:12px; background:linear-gradient(140deg, #211A1D, #35222A); border:none;">
-          <span style="font-size:26px; flex-shrink:0;">🌙</span>
-          <div style="flex:1; min-width:0; text-align:left;">
-            <div style="font-weight:700; color:#E7EBF4; font-size:13.5px;">${t('ob.darkTitle')}</div>
-            <div style="font-size:11px; color:rgba(231,235,244,.6); margin-top:2px;">${t('ob.darkSub')}</div>
+        <div class="card card-padded" style="margin:0 0 14px; background:linear-gradient(140deg, #0D1322, #14244A); border:none; text-align:left;">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <span style="font-size:26px; flex-shrink:0;">🌙</span>
+            <div style="flex:1; min-width:0;">
+              <div style="font-weight:700; color:#E7EBF4; font-size:14px;">${t('ob.darkTitle')}</div>
+              <div style="font-size:11.5px; color:rgba(231,235,244,.72); margin-top:3px; line-height:1.45;">${t('ob.darkSub')}</div>
+            </div>
           </div>
-          <button id="ob-dark-btn" onclick="obEnableDark()" class="btn" style="background:#CD6379; color:white; border:none; padding:9px 14px; font-size:12px; flex-shrink:0;">${t('ob.darkOn')}</button>
+          <button id="ob-dark-btn" onclick="obEnableDark()" class="btn btn-block" style="background:#C8102E; color:white; border:none; margin-top:12px; padding:11px 14px; font-size:13px;">${t('ob.darkOn')}</button>
         </div>` : ''}
       </div>
       <div class="ob-foot">
@@ -46864,9 +48138,9 @@
                   progress: snap => Math.max(0, (stats.lessons || 0) - snap),
                   eligible: () => true },
     newgame:    { icon: '🎮',  minT: 1, maxT: 1,  tKey: 'quest.newgame.t',    sKey: 'quest.newgame.s',
-                  snap: () => CORE_GAME_KEYS.filter(g => !((stats.gamePlays || {})[g] >= 1)),
-                  progress: snap => (Array.isArray(snap) && snap.some(g => (stats.gamePlays || {})[g] >= 1)) ? 1 : 0,
-                  eligible: () => CORE_GAME_KEYS.some(g => !((stats.gamePlays || {})[g] >= 1)) },
+                  snap: () => CORE_GAME_KEYS.filter(g => !_gamePlayedOnce(stats, g)),
+                  progress: snap => (Array.isArray(snap) && snap.some(g => _gamePlayedOnce(stats, g))) ? 1 : 0,
+                  eligible: () => CORE_GAME_KEYS.some(g => !_gamePlayedOnce(stats, g)) },
     topik:      { icon: '🇰🇷', minT: 1, maxT: 1,  tKey: 'quest.topik.t',      sKey: 'quest.topik.s',
                   snap: () => tdDoneCount(),
                   progress: snap => Math.max(0, tdDoneCount() - snap),
@@ -47521,8 +48795,10 @@
     { screen: 'home',    sel: '#bear-guide-slot .bear-guide, #bear-guide-slot', tk: 'tour.s1.t', sk: 'tour.s1.s' },
     { screen: 'home',    sel: '#daily-goal-widget',                tk: 'tour.s2.t', sk: 'tour.s2.s' },
     { screen: 'lessons', sel: '#lesson-path',                      tk: 'tour.s3.t', sk: 'tour.s3.s' },
-    { screen: 'lessons', sel: '.lessons-bento',                    tk: 'tour.s4.t', sk: 'tour.s4.s' },
-    { screen: 'games',   sel: '#screen-games .games-grid',         tk: 'tour.s5.t', sk: 'tour.s5.s' },
+    // top: плитки «Уроков» (с 07.12.2026 — с мишками) выше экрана: показываем их начало под шапкой, карточку — снизу
+    { screen: 'lessons', sel: '.lessons-bento', top: true,         tk: 'tour.s4.t', sk: 'tour.s4.s' },
+    // с 08.12.2026 первым идёт блок «Новинки» (одна карточка «Разговор») — подсвечиваем «Популярные», про них и текст шага
+    { screen: 'games',   sel: '#screen-games .games-grid:not(.games-new-grid):not(#games-fav-grid)', tk: 'tour.s5.t', sk: 'tour.s5.s' },
     { screen: 'social',  sel: '#friends-chat-section',             tk: 'tour.s6.t', sk: 'tour.s6.s' },
     { screen: 'profile', sel: '#profile-plan-slot, #auth-section', tk: 'tour.s7.t', sk: 'tour.s7.s' },
     { final: true, tk: 'tour.fin.t', sk: 'tour.fin.s' }
@@ -47594,8 +48870,9 @@
     hole.style.left = Math.max(4, r.left - pad) + 'px';
     hole.style.width = Math.min(window.innerWidth - 8, r.width + pad * 2) + 'px';
     hole.style.height = (r.height + pad * 2) + 'px';
-    // цель в нижней половине экрана — карточку наверх
-    card.classList.toggle('at-top', (r.top + r.height / 2) > window.innerHeight * 0.55);
+    // цель в нижней половине экрана — карточку наверх (у шага top: цель с верха экрана — карточка всегда снизу)
+    const st = _tourSteps[_tourIdx];
+    card.classList.toggle('at-top', !(st && st.top) && (r.top + r.height / 2) > window.innerHeight * 0.55);
   }
   function paintTourStep() {
     const st = _tourSteps[_tourIdx];
@@ -47622,7 +48899,16 @@
       if (!document.getElementById('app-tour')) return;
       _tourTarget = _tourFindTarget(st.sel);
       if (!_tourTarget) { tourNext(); return; } // цели нет — тихо пропускаем шаг
-      try { _tourTarget.scrollIntoView({ block: 'center' }); } catch (_) {}
+      try {
+        if (st.top) {
+          // начало цели — сразу под липкой шапкой экрана (иначе первая плитка уезжает под неё)
+          const tb = _tourTarget.closest('.screen')?.querySelector('.topbar');
+          const pos = tb ? getComputedStyle(tb).position : '';
+          _tourTarget.style.scrollMarginTop = ((pos === 'sticky' || pos === 'fixed') ? tb.offsetHeight + 14 : 14) + 'px';
+          _tourTarget.scrollIntoView({ block: 'start' });
+          _tourTarget.style.scrollMarginTop = '';
+        } else _tourTarget.scrollIntoView({ block: 'center' });
+      } catch (_) {}
       positionTourHole();
     }));
   }
@@ -47708,7 +48994,12 @@
   // Закрывает верхнее окно; true — что-то закрыли. Тот же порядок использует системная «назад» в приложении (ниже).
   function _kmCloseTopmost() {
     const modals = document.querySelectorAll('.modal-bg');
-    if (modals.length) { modals[modals.length - 1].remove(); return true; }
+    if (modals.length) {
+      const top = modals[modals.length - 1];
+      if (top.id === 'wn-popup') { kmWhatsNewClose(); return true; }   // своё закрытие: анимация, фокус, очередь рассылок
+      top.remove();
+      return true;
+    }
     if (talkEscape()) return true;
     if (togetherEscape()) return true;   // «Разговор с Комдори» (z 300) выше игры, чата и урока
     if (document.getElementById('writing-practice-page')) { closeWritingPractice(); return true; }

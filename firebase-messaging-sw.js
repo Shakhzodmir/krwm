@@ -27,11 +27,29 @@ self.addEventListener('install', e => {
   self.skipWaiting();
 });
 
+// Картинки отдаются из кэша без сверки с сервером (см. fetch ниже). Если картинку
+// заменили ПОД ТЕМ ЖЕ ИМЕНЕМ — впиши путь сюда: при обновлении этого файла старая
+// копия удалится из кэша, а следующий запрос сверится с сервером (no-cache), минуя
+// и HTTP-кэш браузера. 07.12.2026: мишки Комдори в новой форме (на старых был чужой логотип).
+const REFRESH = [
+  '/assets/bear1.webp', '/assets/bear2.webp', '/assets/bear3.webp', '/assets/bear5.webp',
+  '/assets/bear1.png', '/assets/bear2.png', '/assets/bear3.png', '/assets/bear5.png'
+];
+
+function dropReplaced() {
+  return caches.open(CACHE_VERSION).then(c => c.keys().then(reqs => Promise.all(reqs.map(r => {
+    let u;
+    try { u = new URL(r.url); } catch (_) { return null; }
+    if (u.origin !== self.location.origin || REFRESH.indexOf(u.pathname) < 0) return null;
+    return c.delete(r);
+  })))).catch(() => {});
+}
+
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys().then(keys =>
       Promise.all(keys.filter(k => k !== CACHE_VERSION).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    ).then(dropReplaced).then(() => self.clients.claim())
   );
 });
 
@@ -77,7 +95,7 @@ self.addEventListener('fetch', e => {
   // старая запись просто больше не запрашивается. Отдаём мгновенно из кэша,
   // сеть — только при первом обращении к этому URL.
   e.respondWith(
-    caches.match(req).then(hit => hit || fetch(req).then(res => {
+    caches.match(req).then(hit => hit || fetch(req, REFRESH.indexOf(url.pathname) >= 0 ? { cache: 'no-cache' } : undefined).then(res => {
       if (res && res.ok) {
         const copy = res.clone();
         caches.open(CACHE_VERSION).then(c => c.put(req, copy).then(() => {

@@ -165,6 +165,13 @@
         linear-gradient(160deg, #FFF8F2 0%, #F7F0EA 60%, #EFE4DC 100%);
       min-height: 100vh;
     }
+    /* Фон вокруг оболочки в цветовых темах — из токенов темы, а не тёплый бежево-розовый Madie
+       (в «Небе»/«Корее» вокруг приложения просвечивал розоватый). Тёмная задаёт свой фон сама. */
+    body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire):not(.theme-dark) {
+      background:
+        radial-gradient(80% 60% at 20% 10%, rgba(var(--petal-rgb),.30), transparent 55%),
+        linear-gradient(160deg, var(--cream) 0%, var(--linen) 60%, var(--blush) 100%);
+    }
     .app-shell { max-width: 540px; }
   }
 
@@ -2615,9 +2622,19 @@ body.calm-motion .talk-wave i { height: 10px; }
     height: auto;
     margin-bottom: 24px;
     filter: drop-shadow(0 18px 32px rgba(var(--shade-rgb),.32));
-    animation: complete-bear-in .55s cubic-bezier(.34,1.56,.64,1) both,
-               bear-cheer 2.8s ease-in-out .55s infinite;
+    /* свои кадры без translateX(-50%): мишка в потоке, а не на left:50% — общие кадры
+       сдвигали его на полширины влево (на телефоне 390 px вылезал за край на 45 px) */
+    animation: complete-bear-big-in .55s cubic-bezier(.34,1.56,.64,1) both,
+               bear-big-cheer 2.8s ease-in-out .55s infinite;
     pointer-events: none;
+  }
+  @keyframes complete-bear-big-in {
+    0%   { opacity: 0; transform: translateY(40px) scale(.7); }
+    100% { opacity: 1; transform: translateY(0)    scale(1); }
+  }
+  @keyframes bear-big-cheer {
+    0%, 100% { transform: translateY(0)    rotate(-2deg); }
+    50%      { transform: translateY(-6px) rotate(3deg); }
   }
   .lesson-complete-cta {
     width: 100%;
@@ -3150,6 +3167,10 @@ body.calm-motion .talk-wave i { height: 10px; }
     padding: 3px 8px; border-radius: 999px;
     box-shadow: 0 3px 8px -2px rgba(var(--accent-rgb),.5);
   }
+  /* Мелкий белый текст на светлом краю градиента не дотягивал до AA (3,4–4,3:1) —
+     в светлых темах сплошной --coral (4,9–13,4:1), в тёмном «Огне» тёмно-красный (5,4:1). (07.12.2026) */
+  body:not(.theme-dark) .gcv-flag { background: var(--coral); }
+  body.ct-fire.theme-dark .gcv-flag { background: #C8300C; }
   /* ФАЗА E1: карточка «игры дня» на экране игр — золотая рамка + бейдж в противоположном
      от .gcv-flag углу (обе могут совпасть на одной карточке в редкий день). */
   .game-card-v2.gcv-of-day {
@@ -3319,6 +3340,10 @@ body.calm-motion .talk-wave i { height: 10px; }
   .gcv-fav-btn:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
   /* На карточке с флажком «Рекомендуем» (top-right) — звезду в левый верхний угол */
   .game-card-v2:has(.gcv-flag) .gcv-fav-btn { right: auto; left: 8px; }
+  /* В день, когда игра с флажком становится «игрой дня» (сейчас это «Пиши буквы», 1 день из 12),
+     бейдж слева закрывал ⭐ и сам флажок. Золотая рамка и бейдж важнее — флажок прячем, ⭐ обратно вправо. (07.12.2026) */
+  .game-card-v2.gcv-of-day .gcv-flag { display: none; }
+  .game-card-v2.gcv-of-day:has(.gcv-flag) .gcv-fav-btn { left: auto; right: 8px; }
   body.calm-motion .gcv-fav-btn { transition: none; }
   /* Кастомные SVG-иконки игр (единый набор, цвет берётся из темы) */
   .gcv-emoji-icon.gcv-svg { color: var(--coral); }
@@ -3360,6 +3385,8 @@ body.calm-motion .talk-wave i { height: 10px; }
     font-weight: 600;
     line-height: 1.2;
   }
+  /* Тёмные темы: коралл на #1E1F23 давал 4,26–4,43:1 (ниже AA) — берём цвет активной вкладки меню (6–9:1). (07.12.2026) */
+  body.theme-dark .gcv-ko { color: var(--dk-nav, #EA8CA0); }
   .gcv-sub {
     font-size: 12px;
     color: var(--soft);
@@ -4181,6 +4208,765 @@ body.calm-motion .talk-wave i { height: 10px; }
   @media (max-width: 360px) {
     .lessons-bento { grid-template-columns: 1fr; }
     .lessons-bento .be-self { grid-row: auto; }
+  }
+
+  /* ───────── Плитки «Уроков» v7 (07.12.2026): пастель + мишка Комдори ЦЕЛИКОМ с предметами раздела ─────────
+     Сцена — span.lt-art (assets/komdori/lessons/*.webp: мишка — наше фото, лицо 100% прежнее; 1–2 предмета — ChatGPT;
+     сборка docs/komdori/tools/iconout.py, макет и замеры — docs/lessons-mock). Корейские плашки владелец попросил убрать.
+     #screen-lessons в селекторе перебивает старые цвета .topik-entry.be-* (и тёмные) без !important.
+     --cw — ширина сцены на общем холсте 2048 px: масштаб у всех сцен один, поэтому при общем --k (px экрана на 1 px холста)
+     мишки в строках одного размера. Оттенок раздела (наша «радуга разделов», светлыми пастелями):
+     --a (rgb акцента), --ink-a (тёмный текст акцента, AA на пастели), --lt-a (светлый — в тёмной теме),
+     --p1/--p2 (пастель), --tile (насыщенный градиент кружка «Начать обучение»). */
+  #screen-lessons .lessons-bento { gap: 12px; }
+  #screen-lessons .lessons-bento > .be-ai      { --a: 224,80,100;  --ink-a: #A82A47; --lt-a: #FF9DAB; --p1: #FFF1EC; --p2: #FFE2E7; --tile: linear-gradient(135deg, #E8694F 0%, #C0436A 100%); --cw: 1314; }
+  #screen-lessons .lessons-bento > .be-topik   { --a: var(--accent-rgb); --ink-a: var(--berry); --lt-a: var(--coral); --p1: color-mix(in srgb, var(--coral) 9%, #fff); --p2: color-mix(in srgb, var(--berry) 12%, #fff); --tile: linear-gradient(135deg, var(--berry) 0%, var(--coral) 100%); --cw: 1657; }
+  #screen-lessons .lessons-bento > .be-self    { --a: 106,110,200; --ink-a: #45499A; --lt-a: #B4B8FF; --p1: #EFF0FD; --p2: #E7E2FA; --tile: linear-gradient(160deg, #4A5A93 0%, #6E5BA6 100%); --cw: 1662; }
+  #screen-lessons .lessons-bento > .be-deep    { --a: 214,90,140;  --ink-a: #9E3463; --lt-a: #FFA3CB; --p1: #FDEBF3; --p2: #FFEDE5; --tile: linear-gradient(135deg, #C2598B 0%, #E0815F 100%); --cw: 1664; }
+  #screen-lessons .lessons-bento > .be-reading { --a: 70,160,100;  --ink-a: #1F6536; --lt-a: #93E2AC; --p1: #EBF8EF; --p2: #DCF1E3; --tile: linear-gradient(140deg, #5BA86F 0%, #3E7E52 100%); --cw: 1582; }
+  #screen-lessons .lessons-bento > .be-write   { --a: 62,130,180;  --ink-a: #225A80; --lt-a: #8FCBF2; --p1: #E8F3FB; --p2: #E9E9FB; --tile: linear-gradient(140deg, #3E7EA6 0%, #5B5BA6 100%); --cw: 1476; }
+  #screen-lessons .lessons-bento > .be-book    { --a: 210,140,60;  --ink-a: #8A4A1A; --lt-a: #FFC47E; --p1: #FFF5E6; --p2: #FDE8EC; --tile: linear-gradient(135deg, #C98A3C 0%, #B5536A 100%); --cw: 1852; }
+
+  /* общая плитка */
+  #screen-lessons .lessons-bento > .topik-entry {
+    --k: .07px;
+    position: relative; overflow: hidden;
+    color: var(--ink);
+    background: linear-gradient(120deg, var(--p1) 0%, var(--p2) 100%);
+    border: 1px solid rgba(var(--a), .16); border-radius: 22px;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, .8) inset, 0 10px 24px -14px rgba(var(--a), .55);
+  }
+  #screen-lessons .lessons-bento > .topik-entry:hover { box-shadow: 0 1px 0 rgba(255, 255, 255, .8) inset, 0 16px 30px -14px rgba(var(--a), .65); }
+  #screen-lessons .lessons-bento > .topik-entry .topik-entry-text { gap: 3px; }
+  #screen-lessons .lessons-bento > .topik-entry .topik-entry-title { color: var(--ink); font-weight: 800; letter-spacing: -.01em; word-break: keep-all; text-wrap: balance; }
+  /* keep-all: корейское слово в подписи (읽기, 3~6급) не рвётся посередине */
+  #screen-lessons .lessons-bento > .topik-entry .topik-entry-sub { color: var(--soft); opacity: 1; white-space: normal; line-height: 1.35; word-break: keep-all; }
+
+  /* сцена: без подложки, за ней мягкое пятно цвета раздела */
+  #screen-lessons .lessons-bento .lt-art { position: relative; flex-shrink: 0; display: flex; align-items: flex-end; justify-content: center; pointer-events: none; }
+  #screen-lessons .lessons-bento .lt-art::before {
+    content: ''; position: absolute; left: 50%; top: 55%; width: 118%; aspect-ratio: 1.25; transform: translate(-50%, -50%);
+    border-radius: 50%; z-index: 0;
+    background: radial-gradient(closest-side, rgba(var(--a), .26), rgba(var(--a), .10) 55%, transparent 100%);
+  }
+  #screen-lessons .lessons-bento .lt-art img {
+    position: relative; z-index: 1; display: block; max-width: none; height: auto;
+    width: calc(var(--cw) * var(--k));
+    filter: drop-shadow(0 6px 8px rgba(var(--a), .28));
+  }
+  #screen-lessons .lessons-bento .lt-art .lt-tall { display: none; }
+
+  /* белый кружок со стрелкой */
+  #screen-lessons .lessons-bento .lt-go {
+    position: relative; z-index: 1; flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: #fff; color: var(--ink-a); font-size: 13px;
+    box-shadow: 0 4px 12px -4px rgba(var(--a), .45);
+    transition: transform 240ms var(--ease-out);
+  }
+  #screen-lessons .lessons-bento > .topik-entry:hover .lt-go { transform: translateX(2px); }
+
+  /* широкие строки: ИИ, ТОПИК, Письмо, Учебник — сцена слева «сидит» на нижнем крае, текст, кружок */
+  #screen-lessons .lessons-bento > .topik-entry:is(.be-ai, .be-topik, .be-write, .be-book) {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) 34px; column-gap: 12px; align-items: center;
+    padding: 10px 14px 10px 10px; min-height: 100px;
+  }
+  #screen-lessons .lessons-bento > .topik-entry:is(.be-ai, .be-topik, .be-write, .be-book) .lt-art { align-self: end; margin-bottom: -10px; }
+  #screen-lessons .lessons-bento > .topik-entry:is(.be-ai, .be-topik) .topik-entry-title { font-size: 17px; }
+  #screen-lessons .lessons-bento > .topik-entry:is(.be-write, .be-book) .topik-entry-title { font-size: 15px; }
+  #screen-lessons .lessons-bento > .topik-entry:is(.be-ai, .be-topik, .be-write, .be-book) .topik-entry-sub { font-size: 11.5px; }
+
+  /* половинки: Углублённый, Чтение — сцена сверху */
+  #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:not(.be-self) {
+    --k: .058px;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr;
+    grid-template-areas: "art art" "title title" "sub go";
+    align-items: start; row-gap: 4px; column-gap: 8px;
+    padding: 8px 12px 12px 14px;
+  }
+  #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:not(.be-self) .topik-entry-text { display: contents; }
+  #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:not(.be-self) .lt-art { grid-area: art; justify-self: center; margin: 0 -4px 2px -6px; }
+  #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:not(.be-self) .lt-art img { width: min(calc(var(--cw) * var(--k)), 100%); }
+  #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:not(.be-self) .topik-entry-title { grid-area: title; font-size: 14.5px; line-height: 1.2; margin-top: 2px; }
+  #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:not(.be-self) .topik-entry-sub { grid-area: sub; font-size: 10.5px; align-self: end; }
+  #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:not(.be-self) .lt-go { grid-area: go; width: 28px; height: 28px; font-size: 11px; align-self: end; }
+
+  /* большая: Самостоятельное изучение — на телефоне высокая сцена посередине и «Начать обучение» */
+  #screen-lessons .lessons-bento > .topik-entry.be-self {
+    display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto;
+    grid-template-areas: "title" "sub" "art" "cta";
+    align-items: start; justify-content: stretch; row-gap: 4px;
+    padding: 14px;
+    background: linear-gradient(160deg, var(--p1) 0%, var(--p2) 100%);
+  }
+  #screen-lessons .lessons-bento > .topik-entry.be-self .topik-entry-text { display: contents; }
+  #screen-lessons .lessons-bento > .topik-entry.be-self .topik-entry-title { grid-area: title; font-size: 14.5px; letter-spacing: -.015em; line-height: 1.18; margin-top: 2px; }
+  #screen-lessons .lessons-bento > .topik-entry.be-self .topik-entry-sub { grid-area: sub; font-size: 11px; }
+  #screen-lessons .lessons-bento > .topik-entry.be-self .lt-art { grid-area: art; align-self: center; justify-self: stretch; margin: 12px -4px 10px; }
+  #screen-lessons .lessons-bento > .topik-entry.be-self .lt-art img { width: 100%; max-width: 230px; }
+  #screen-lessons .lessons-bento > .topik-entry.be-self .lt-art .lt-wide { display: none; }
+  #screen-lessons .lessons-bento > .topik-entry.be-self .lt-art .lt-tall { display: block; max-width: 200px; }
+  #screen-lessons .lessons-bento > .topik-entry.be-self .lt-art::before { width: 125%; aspect-ratio: .9; }
+  #screen-lessons .lessons-bento > .topik-entry.be-self .lt-go { display: none; }
+  #screen-lessons .lessons-bento > .topik-entry.be-self .lt-cta {
+    grid-area: cta; position: relative; z-index: 1; display: flex; align-items: center; gap: 8px;
+    font-size: 12px; font-weight: 700; color: var(--ink-a); min-width: 0;
+  }
+  #screen-lessons .lessons-bento > .topik-entry.be-self .lt-cta-dot {
+    width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--tile); color: #fff; font-size: 13px;
+    box-shadow: 0 6px 14px -6px rgba(var(--a), .8);
+  }
+
+  /* тёмная тема: тёмная поверхность с оттенком раздела; под сценой светлее, чтобы тёмно-синяя куртка не тонула */
+  body.theme-dark #screen-lessons .lessons-bento > .topik-entry {
+    background: linear-gradient(120deg, rgba(var(--a), .16) 0%, rgba(var(--a), .06) 100%), var(--dk-surf, #1E1E1E);
+    border-color: rgba(var(--a), .24);
+    box-shadow: 0 12px 26px -14px rgba(0, 0, 0, .7);
+  }
+  body.theme-dark #screen-lessons .lessons-bento > .topik-entry.be-self {
+    background: linear-gradient(160deg, rgba(var(--a), .18) 0%, rgba(var(--a), .06) 100%), var(--dk-surf, #1E1E1E);
+  }
+  body.theme-dark #screen-lessons .lessons-bento .lt-art::before { background: radial-gradient(closest-side, rgba(var(--a), .42), rgba(var(--a), .16) 55%, transparent 100%); }
+  body.theme-dark #screen-lessons .lessons-bento .lt-art img { filter: drop-shadow(0 0 1px rgba(255, 255, 255, .25)) drop-shadow(0 8px 10px rgba(0, 0, 0, .45)); }
+  body.theme-dark #screen-lessons .lessons-bento .lt-go { background: rgba(255, 255, 255, .08); color: var(--lt-a); box-shadow: none; }
+  body.theme-dark #screen-lessons .lessons-bento > .topik-entry.be-self .lt-cta { color: var(--lt-a); }
+
+  /* ≤360: один столбец (правило выше) — все плитки строками, у «Самостоятельного» широкая сцена и кружок */
+  @media (max-width: 360px) {
+    #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) {
+      --k: .062px;
+      display: grid; grid-template-columns: auto minmax(0, 1fr) 34px; grid-template-rows: none; grid-template-areas: none;
+      column-gap: 12px; align-items: center; padding: 10px 14px 10px 10px; min-height: 100px;
+    }
+    #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) .topik-entry-text { display: flex; flex-direction: column; }
+    #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) .lt-art { grid-area: auto; align-self: end; justify-self: auto; margin: 0 0 -10px; }
+    #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) .lt-art img { width: calc(var(--cw) * var(--k)); max-width: none; }
+    #screen-lessons .lessons-bento > .topik-entry.topik-entry-half.be-self .lt-art .lt-wide { display: block; }
+    #screen-lessons .lessons-bento > .topik-entry.topik-entry-half.be-self .lt-art .lt-tall { display: none; }
+    #screen-lessons .lessons-bento > .topik-entry.topik-entry-half.be-self .lt-art::before { width: 118%; aspect-ratio: 1.25; }
+    #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) .lt-go { display: flex; grid-area: auto; width: 34px; height: 34px; font-size: 13px; align-self: center; }
+    #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) .topik-entry-title { font-size: 15px; margin-top: 0; }
+    #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) .topik-entry-sub { font-size: 11.5px; }
+    #screen-lessons .lessons-bento > .topik-entry.topik-entry-half.be-self .lt-cta { display: none; }
+  }
+
+  /* планшет и ПК (стоя и ПК-версия; телефон лёжа — свой блок html.km-land ниже): КОМПАКТНО — владелец 08.12: «на ПК
+     и планшете слишком большие». Строки и обе половинки — «сцена слева · текст · кружок» высотой ~84 px (было 100–180);
+     «Самостоятельное» на два ряда: заголовок, подпись, внизу «Начать обучение» и сцена справа. Подписи строк и половинок —
+     в одну строку с «…», как было до мишек; у «Самостоятельного» — до двух строк. Заголовки одного размера (16/15 px),
+     у «Самостоятельного» больше не крупнее остальных. */
+  @media (min-width: 700px) {
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry:is(.be-ai, .be-topik, .be-write, .be-book) {
+      --k: .056px; grid-template-columns: auto minmax(0, 1fr) 34px; column-gap: 16px; padding: 8px 18px 8px 14px; min-height: 84px;
+    }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry:is(.be-ai, .be-topik, .be-write, .be-book) .lt-art { margin-bottom: -8px; }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry:is(.be-ai, .be-topik, .be-write, .be-book) .topik-entry-title { font-size: 16px; }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry:is(.be-ai, .be-topik, .be-write, .be-book) .topik-entry-sub { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:not(.be-self) {
+      --k: .046px;
+      grid-template-columns: auto minmax(0, 1fr) 30px; grid-template-rows: none; grid-template-areas: none;
+      align-items: center; column-gap: 12px; padding: 8px 14px 8px 10px; min-height: 84px;
+    }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:not(.be-self) .topik-entry-text { display: flex; flex-direction: column; }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:not(.be-self) .lt-art { grid-area: auto; justify-self: auto; align-self: end; margin: 0 0 -8px; }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:not(.be-self) .lt-art img { width: calc(var(--cw) * var(--k)); }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:not(.be-self) .topik-entry-title { font-size: 15px; margin-top: 0; }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:not(.be-self) .topik-entry-sub { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; align-self: stretch; }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:not(.be-self) .lt-go { grid-area: auto; width: 30px; height: 30px; align-self: center; }
+
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.be-self {
+      --k: .072px;
+      grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr;
+      grid-template-areas: "title title" "sub sub" "cta art";
+      row-gap: 4px; column-gap: 10px; padding: 14px 16px 0;
+    }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.be-self .topik-entry-title { font-size: 16px; }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.be-self .topik-entry-sub { font-size: 12px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.be-self .lt-art { align-self: end; justify-self: end; margin: 0 -6px 0 0; }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.be-self .lt-art img { width: calc(var(--cw) * var(--k)); max-width: none; }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.be-self .lt-art .lt-wide { display: block; }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.be-self .lt-art .lt-tall { display: none; }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.be-self .lt-art::before { width: 118%; aspect-ratio: 1.25; }
+    html:not(.km-land) #screen-lessons .lessons-bento > .topik-entry.be-self .lt-cta { align-self: end; margin-bottom: 14px; }
+  }
+
+  /* спокойные анимации (Настройки) и системное «уменьшить движение» — кружок не сдвигается */
+  body.calm-motion #screen-lessons .lessons-bento .lt-go { transition: none; }
+  body.calm-motion #screen-lessons .lessons-bento > .topik-entry:hover .lt-go { transform: none; }
+  @media (prefers-reduced-motion: reduce) {
+    #screen-lessons .lessons-bento .lt-go { transition: none; }
+  }
+
+  /* ───────── Экран «Игры» v3 (08.12.2026): бенто — плитки и строки разного размера ─────────
+     Владелец: «неудобное расположение и размер; мишек не надо много; минимализм — тоже хорошо»,
+     а после v2 (все строки одинаковые): «нужен разный размер, как сейчас, и некоторые цвета были отличительными».
+     Раскладка: сетка из 2 колонок (телефон) или 3 (планшет/ПК) — по ширине САМОГО блока (container query «games»):
+     обычная карточка — плитка в 1 колонку, .gs-w — широкая (2 колонки), .gs-wm — широкая только на телефоне,
+     .gs-wd — только на ПК, .gs-full — во всю строку. Сетка — flex с переносом: если карточку унесли в «Избранное»,
+     соседка растягивается на освободившееся место (дыр не бывает).
+     Вид карточки — по её СОБСТВЕННОЙ ширине (container «gcard»): узкая — плитка (иконка сверху, текст столбиком),
+     широкая — строка (иконка слева, «название 한국어», подпись … XP, ⭐ справа).
+     Цвет раздела — класс gc-* (в «Избранном» карточка уносит его с собой): --a (rgb), --ink-a (тёмный акцент, AA на белом),
+     --lt-a (светлый — тёмная тема), --tile (плашка иконки), --f1/--f2 — заливка «яркой» карточки .gs-hot (белый текст, AA).
+     Старый duo-слой ставит .game-card-v2 border/фон/тень с !important — здесь #screen-games + !important. */
+  #screen-games .game-card-v2 { --a: 217,104,122; --ink-a: var(--berry); --lt-a: var(--dk-nav, #EA8CA0); --tile: #FDE8EC; --f1: var(--coral); --f2: var(--berry); }
+  #screen-games .game-card-v2.gc-words   { --a: 62,130,200;  --ink-a: #285F8F; --lt-a: #8EC5F5; --tile: #E3EFFB; --f1: #2F6FAE; --f2: #1F4C7A; }
+  #screen-games .game-card-v2.gc-grammar { --a: 60,160,100;  --ink-a: #22693B; --lt-a: #8FDBAA; --tile: #E1F4E7; --f1: #1F6B41; --f2: #154A2D; }
+  #screen-games .game-card-v2.gc-speak   { --a: 120,100,210; --ink-a: #5440A8; --lt-a: #BBA9FF; --tile: #ECE8FD; --f1: #5B47B8; --f2: #3B2B85; }
+  #screen-games .game-card-v2.gc-hangul  { --a: 214,90,120;  --ink-a: #A3304D; --lt-a: #FFA3B8; --tile: #FCE6EB; --f1: #A12F4E; --f2: #701C39; }
+  #screen-games .game-card-v2.gc-puzzle  { --a: 215,140,50;  --ink-a: #8A4E10; --lt-a: #FFC27A; --tile: #FCEFDA; --f1: #8F520E; --f2: #5E3508; }
+  #screen-games .game-card-v2.gc-music   { --a: 190,70,170;  --ink-a: #8A2B7B; --lt-a: #F3A2E3; --tile: #F7E4F4; --f1: #8E2F80; --f2: #2E1630; }
+
+  /* ── сетка ── без поддержки container queries (Chrome < 105) — всё строками в одну колонку, читается */
+  #screen-games .games-body { container: games / inline-size; }
+  #screen-games .games-grid { --gg: 10px; display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--gg); margin-bottom: 20px; }
+  #screen-games .games-grid > .game-card-v2 { flex: 1 1 100%; }
+  @container games (width < 600px) {
+    #screen-games .games-grid > .game-card-v2 { flex-basis: calc((100% - var(--gg)) / 2 - .5px); }
+    #screen-games .games-grid > .game-card-v2:is(.gs-w, .gs-wm, .gs-full) { flex-basis: 100%; }
+  }
+  @container games (width >= 600px) {
+    #screen-games .games-grid > .game-card-v2 { flex-basis: calc((100% - 2 * var(--gg)) / 3 - .5px); }
+    #screen-games .games-grid > .game-card-v2:is(.gs-w, .gs-wd) { flex-basis: calc((100% - 2 * var(--gg)) / 3 * 2 + var(--gg) - .5px); }
+    #screen-games .games-grid > .game-card-v2.gs-full { flex-basis: 100%; }
+  }
+  /* «Избранное» — все плитками одного размера (широкие оставили бы дыры), одинокая растягивается */
+  @container games (width < 600px)  { #screen-games #games-fav-grid > .game-card-v2 { flex-basis: calc((100% - var(--gg)) / 2 - .5px); } }
+  @container games (width >= 600px) { #screen-games #games-fav-grid > .game-card-v2 { flex-basis: calc((100% - 2 * var(--gg)) / 3 - .5px); } }
+
+  /* ── карточка: по умолчанию — СТРОКА ── */
+  #screen-games .game-card-v2 {
+    container: gcard / inline-size;
+    grid-column: auto !important;                                  /* старое ПК-правило растягивало K-Pop на 3 колонки */
+    position: relative; display: flex; flex-direction: column; justify-content: center; align-items: stretch;
+    min-width: 0; min-height: 72px; padding: 12px; text-align: left;
+    color: var(--ink);
+    background: linear-gradient(110deg, var(--card) 45%, rgba(var(--a), .07) 100%) !important;
+    border: 1px solid rgba(var(--a), .18) !important; border-radius: 18px;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, .7) inset, 0 8px 18px -14px rgba(var(--a), .55) !important;
+    transition: transform 220ms var(--ease-out), box-shadow 220ms var(--ease-out), border-color 220ms var(--ease-out) !important;
+  }
+  #screen-games .game-card-v2:hover {
+    transform: translateY(-1px) !important; border-color: rgba(var(--a), .34) !important;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, .7) inset, 0 12px 22px -14px rgba(var(--a), .7) !important;
+  }
+  #screen-games .game-card-v2:active { transform: scale(.985) !important; }
+
+  /* иконка: плашка цвета раздела, линия — тёмный акцент; в строке — слева по центру */
+  #screen-games .game-card-v2 .gcv-icon { position: absolute; left: 12px; top: 50%; width: 46px; height: 46px; margin: -23px 0 0; }
+  #screen-games .game-card-v2:hover .gcv-icon { transform: none; }
+  #screen-games .game-card-v2 .gcv-emoji-icon {
+    border-radius: 14px; border: 0; box-shadow: none;
+    background: var(--tile); color: var(--ink-a); font-size: 21px; font-weight: 700;
+  }
+  #screen-games .game-card-v2 .gcv-emoji-icon.gcv-svg { color: var(--ink-a); }
+  #screen-games .game-card-v2 .gcv-emoji-icon.gcv-svg svg { width: 52%; height: 52%; stroke-width: 1.8; filter: none; }
+
+  /* текст: «название 한국어» / подпись … XP */
+  /* отступы строки — у текста, а не у карточки: вид (строка/плитка) решает ширина самой карточки, а свои отступы
+     карточка по своей ширине менять не умеет */
+  #screen-games .gcv-main { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+  #screen-games .game-card-v2 > .gcv-main { flex: 1 1 auto; margin: 0 34px 0 58px; }
+  #screen-games .gcv-head { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+  #screen-games .gcv-head .gcv-title {
+    flex: 0 1 auto; min-width: 0; font-size: 15px; line-height: 1.25; color: var(--ink); font-weight: 800 !important;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  /* 한국어 — сжимается первым (в узкой строке — «…»), название держится до последнего */
+  #screen-games .gcv-head .gcv-ko {
+    flex: 0 100 auto; min-width: 0; margin: 0; font-size: 12px; font-weight: 600; color: var(--ink-a);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #screen-games .gcv-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  #screen-games .gcv-line .gcv-sub {
+    flex: 1 1 auto; min-width: 0; margin: 0; min-height: 0; font-size: 12px; line-height: 1.3; color: var(--soft);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #screen-games .gcv-line .gcv-foot {
+    flex: none; display: inline-flex; align-items: center; gap: 6px;
+    width: auto; margin: 0; padding: 0; border: 0;
+  }
+  #screen-games .gcv-foot .gcv-best { flex: none; font-size: 10.5px; }
+  #screen-games .gcv-foot .gcv-best.is-none { display: none; }     /* «Ещё не играли» — не шумим, рекорд появится после игры */
+  /* XP: тёмный акцент раздела на его же светлом фоне (золото на золоте было 4.1:1 — ниже AA для мелкого текста) */
+  #screen-games .gcv-foot .gcv-xp { font-size: 10px; padding: 2px 7px; color: var(--ink-a); background: rgba(var(--a), .12); }
+  /* Значок тарифа у платной игры (K-Pop · Master, 12.2026): золотая пилюля; на Базовом — с остатком
+     бесплатных партий на сегодня. Тёмные чернила на золоте — контраст выше 7:1 в любой теме. */
+  #screen-games .gcv-foot .gcv-plan {
+    flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+    font-size: 10px; font-weight: 800; line-height: 1.25; white-space: nowrap;
+    color: #4A2C00; background: linear-gradient(135deg, #FFD978 0%, #F2B23E 100%);
+  }
+  #screen-games .gcv-foot .gcv-plan[hidden] { display: none; }
+  #screen-games .gcv-foot .gcv-plan i { font-size: 9px; }
+  /* значок виден — подпись карточки на всю строку, значок и XP переносятся под неё (иначе подпись сжималась в «I…») */
+  #screen-games .game-card-v2:has(.gcv-plan:not([hidden])) .gcv-line { flex-wrap: wrap; row-gap: 5px; }
+  #screen-games .game-card-v2:has(.gcv-plan:not([hidden])) .gcv-line .gcv-sub { width: 100%; }
+
+  /* ⭐ — в строке справа по центру */
+  #screen-games .game-card-v2 .gcv-fav-btn { position: absolute; top: 50%; right: 10px; left: auto; width: 30px; height: 30px; margin-top: -15px; }
+  #screen-games .game-card-v2:has(.gcv-flag) .gcv-fav-btn,
+  #screen-games .game-card-v2.gcv-of-day:has(.gcv-flag) .gcv-fav-btn { left: auto; right: 10px; }
+  /* «Новинка/Рекомендуем» и «Игра дня» — ярлычком на верхней кромке, не поверх текста */
+  #screen-games .game-card-v2 .gcv-flag { top: -8px; right: 46px; }
+  #screen-games .game-card-v2 .gcv-of-day-badge { top: -8px; left: 14px; }
+  #screen-games .game-card-v2.gcv-of-day {
+    border-color: var(--gold) !important;
+    box-shadow: 0 0 0 1px var(--gold), 0 10px 22px -14px rgba(201, 165, 92, .7) !important;
+  }
+
+  /* яркая строка (.gs-hot, ниже) — чуть крупнее обычной; стоит ДО плиток, чтобы плитка её перекрывала */
+  #screen-games .game-card-v2.gs-hot { min-height: 80px; }
+  #screen-games .game-card-v2.gs-hot > .gcv-main { margin-left: 63px; }
+  #screen-games .game-card-v2.gs-hot > .gcv-icon { left: 13px; width: 50px; height: 50px; margin-top: -25px; }
+  #screen-games .game-card-v2.gs-hot .gcv-head .gcv-title { font-size: 16px; }
+
+  /* ── ПЛИТКА: узкая карточка. Порог — по ВНУТРЕННЕЙ ширине (без отступов и рамки): телефон — плитка до 268, широкая
+     от 294 → порог 285; планшет/ПК — плитка до 289, широкая от 362 (блок 600 px) → порог 340 ── */
+  @container games (width < 600px) { @container gcard (width < 285px) {
+    #screen-games .game-card-v2 > .gcv-icon { position: static; width: 42px; height: 42px; margin: 0 0 9px; }
+    #screen-games .game-card-v2 > .gcv-main { margin: 0; justify-content: flex-start; }
+    #screen-games .game-card-v2 .gcv-head { flex-direction: column; align-items: flex-start; gap: 1px; }
+    #screen-games .game-card-v2 .gcv-head .gcv-title {
+      max-width: 100%; font-size: 14.5px; line-height: 1.22; white-space: normal;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+    }
+    #screen-games .game-card-v2 .gcv-head .gcv-ko { max-width: 100%; font-size: 11.5px; }
+    #screen-games .game-card-v2 .gcv-line { flex: 1 1 auto; flex-direction: column; align-items: flex-start; gap: 0; }
+    #screen-games .game-card-v2 .gcv-line .gcv-sub {
+      flex: none; max-width: 100%; margin-top: 3px; font-size: 11.5px; white-space: normal;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+    }
+    #screen-games .game-card-v2 .gcv-line .gcv-foot { margin-top: auto; padding-top: 8px; flex-wrap: wrap; }
+    #screen-games .game-card-v2 .gcv-fav-btn { top: 10px; margin-top: 0; }
+    #screen-games .game-card-v2.gs-hot > .gcv-icon { width: 42px; height: 42px; margin: 0 0 9px; }
+    #screen-games .game-card-v2.gs-hot > .gcv-main { margin: 0; }
+  } }
+  @container games (width >= 600px) { @container gcard (width < 340px) {
+    #screen-games .game-card-v2 > .gcv-icon { position: static; width: 44px; height: 44px; margin: 0 0 10px; }
+    #screen-games .game-card-v2 > .gcv-main { margin: 0; justify-content: flex-start; }
+    #screen-games .game-card-v2 .gcv-head { flex-direction: column; align-items: flex-start; gap: 1px; }
+    #screen-games .game-card-v2 .gcv-head .gcv-title {
+      max-width: 100%; white-space: normal;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+    }
+    #screen-games .game-card-v2 .gcv-head .gcv-ko { max-width: 100%; }
+    #screen-games .game-card-v2 .gcv-line { flex: 1 1 auto; flex-direction: column; align-items: flex-start; gap: 0; }
+    #screen-games .game-card-v2 .gcv-line .gcv-sub {
+      flex: none; max-width: 100%; margin-top: 3px; white-space: normal;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+    }
+    #screen-games .game-card-v2 .gcv-line .gcv-foot { margin-top: auto; padding-top: 10px; flex-wrap: wrap; }
+    #screen-games .game-card-v2 .gcv-fav-btn { top: 10px; margin-top: 0; }
+    #screen-games .game-card-v2.gs-hot > .gcv-icon { width: 44px; height: 44px; margin: 0 0 10px; }
+    #screen-games .game-card-v2.gs-hot > .gcv-main { margin: 0; }
+  } }
+
+  /* ── БОЛЬШАЯ СТРОКА: широкая карточка рядом с плитками на планшете/ПК — высотой с плитку, поэтому крупная иконка,
+     подпись в 2 строки и XP под ней (мелкая строка в такой высоте смотрелась пустой) ── */
+  @container games (width >= 600px) {
+    #screen-games .games-grid:not(#games-fav-grid) > .game-card-v2:is(.gs-w, .gs-wd) { padding: 16px; }
+    #screen-games .games-grid:not(#games-fav-grid) > .game-card-v2:is(.gs-w, .gs-wd) > .gcv-icon { left: 18px; width: 72px; height: 72px; margin-top: -36px; }
+    #screen-games .games-grid:not(#games-fav-grid) > .game-card-v2:is(.gs-w, .gs-wd) .gcv-emoji-icon { border-radius: 20px; font-size: 32px; }
+    #screen-games .games-grid:not(#games-fav-grid) > .game-card-v2:is(.gs-w, .gs-wd) .gcv-emoji-icon.gcv-svg svg { width: 46%; height: 46%; }
+    #screen-games .games-grid:not(#games-fav-grid) > .game-card-v2:is(.gs-w, .gs-wd) > .gcv-main { margin: 0 34px 0 92px; gap: 4px; }
+    #screen-games .games-grid:not(#games-fav-grid) > .game-card-v2:is(.gs-w, .gs-wd) .gcv-head .gcv-title { font-size: 18px; }
+    #screen-games .games-grid:not(#games-fav-grid) > .game-card-v2:is(.gs-w, .gs-wd) .gcv-head .gcv-ko { font-size: 13px; }
+    #screen-games .games-grid:not(#games-fav-grid) > .game-card-v2:is(.gs-w, .gs-wd) .gcv-line { flex-direction: column; align-items: flex-start; gap: 0; }
+    #screen-games .games-grid:not(#games-fav-grid) > .game-card-v2:is(.gs-w, .gs-wd) .gcv-line .gcv-sub {
+      flex: none; max-width: 100%; font-size: 13px; white-space: normal;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+    }
+    #screen-games .games-grid:not(#games-fav-grid) > .game-card-v2:is(.gs-w, .gs-wd) .gcv-line .gcv-foot { margin-top: 10px; }
+    #screen-games .games-grid:not(#games-fav-grid) > .game-card-v2:is(.gs-w, .gs-wd) .gcv-fav-btn { top: 12px; margin-top: 0; }
+  }
+
+  /* ── «Яркие» карточки (.gs-hot): заливка цветом раздела, белый текст — по одной-две на экран, как акценты раньше ── */
+  #screen-games .game-card-v2.gs-hot {
+    color: #fff;
+    background: radial-gradient(120% 140% at 100% 0%, rgba(255, 255, 255, .10) 0%, rgba(255, 255, 255, 0) 55%), linear-gradient(135deg, var(--f1) 0%, var(--f2) 100%) !important;
+    border-color: transparent !important;
+    box-shadow: 0 12px 24px -14px rgba(var(--a), .9) !important;
+  }
+  #screen-games .game-card-v2.gs-hot:hover { border-color: transparent !important; box-shadow: 0 16px 28px -14px rgba(var(--a), 1) !important; }
+  #screen-games .game-card-v2.gs-hot .gcv-emoji-icon,
+  #screen-games .game-card-v2.gs-hot .gcv-emoji-icon.gcv-svg { background: rgba(255, 255, 255, .16); color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22); }
+  #screen-games .game-card-v2.gs-hot .gcv-head .gcv-title { color: #fff; }
+  #screen-games .game-card-v2.gs-hot .gcv-head .gcv-ko { color: rgba(255, 255, 255, .95); }
+  #screen-games .game-card-v2.gs-hot .gcv-line .gcv-sub { color: rgba(255, 255, 255, .95); }
+  /* XP — белая пилюля с тёмным цветом раздела (белое на полупрозрачном было ниже AA) */
+  #screen-games .game-card-v2.gs-hot .gcv-foot .gcv-xp { color: var(--f2); background: rgba(255, 255, 255, .94); }
+  #screen-games .game-card-v2.gs-hot .gcv-foot .gcv-best { color: #fff; }
+  #screen-games .game-card-v2.gs-hot .gcv-fav-btn { background: rgba(255, 255, 255, .16); color: rgba(255, 255, 255, .85); }
+  #screen-games .game-card-v2.gs-hot .gcv-fav-btn.on { background: rgba(255, 255, 255, .92); color: #B8892E; }
+  #screen-games .game-card-v2.gs-hot .gcv-flag { background: #fff; color: var(--f2); box-shadow: 0 3px 8px -2px rgba(0, 0, 0, .25); }
+  #screen-games .game-card-v2.gs-hot.gcv-of-day { box-shadow: 0 0 0 2px var(--gold), 0 12px 24px -14px rgba(var(--a), .9) !important; }
+  /* K-Pop — «ночной концерт»: почти чёрная заливка с малиновым светом */
+  #screen-games .game-card-v2.gc-music.gs-hot {
+    background: radial-gradient(90% 160% at 100% 0%, rgba(243, 162, 227, .30) 0%, rgba(243, 162, 227, 0) 60%), linear-gradient(135deg, var(--f1) 0%, var(--f2) 100%) !important;
+  }
+
+  /* разделы: воздух между блоками ровный (раньше — инлайн margin-top у каждого) */
+  #screen-games .games-grid + .section-head { margin-top: 4px; }
+
+  /* ── два входа сверху: «Разговор с Комдори» — яркий (заливка темы, мишка), TOPIK-тренажёры — светлый ── */
+  #screen-games .games-hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 14px; }
+  #screen-games .games-beta:not(:has(.game-card-v2)) { display: none; }
+  #screen-games .games-grid + .games-beta > .section-head { margin-top: 4px; }
+  @container games (width >= 600px) { #screen-games .games-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  #screen-games .gh-card {
+    --a: var(--accent-rgb); --ink-a: var(--berry); --lt-a: var(--coral);
+    --p1: color-mix(in srgb, var(--coral) 9%, #fff); --p2: color-mix(in srgb, var(--berry) 12%, #fff);
+    position: relative; overflow: hidden; cursor: pointer;
+    display: grid; grid-template-columns: auto minmax(0, 1fr) 34px; align-items: center; column-gap: 12px;
+    min-height: 84px; padding: 8px 14px 8px 10px;
+    color: var(--ink);
+    background: linear-gradient(120deg, var(--p1) 0%, var(--p2) 100%);
+    border: 1px solid rgba(var(--a), .16); border-radius: 22px;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, .8) inset, 0 10px 24px -14px rgba(var(--a), .55);
+    transition: transform 220ms var(--ease-out), box-shadow 220ms var(--ease-out);
+  }
+  #screen-games .gh-card:hover { transform: translateY(-1px); box-shadow: 0 1px 0 rgba(255, 255, 255, .8) inset, 0 16px 30px -14px rgba(var(--a), .65); }
+  #screen-games .gh-card:active { transform: scale(.99); }
+  /* мишка «сидит» на нижней кромке, как в строках «Уроков» */
+  #screen-games .gh-art { display: block; height: 80px; width: auto; align-self: end; margin: 0 0 -8px -2px; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .22)); pointer-events: none; }
+  #screen-games .gh-ico {
+    width: 52px; height: 52px; border-radius: 16px; display: flex; align-items: center; justify-content: center;
+    background: rgba(var(--a), .14); color: var(--ink-a); margin-left: 4px;
+  }
+  #screen-games .gh-ico svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #screen-games .gh-tx { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  #screen-games .gh-t { font-size: 16px; font-weight: 800; line-height: 1.2; letter-spacing: -.01em; color: var(--ink); }
+  #screen-games .gh-s {
+    font-size: 12px; line-height: 1.3; color: var(--soft);
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  }
+  #screen-games .gh-go {
+    width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: #fff; color: var(--ink-a); font-size: 13px; box-shadow: 0 4px 12px -4px rgba(var(--a), .45);
+    transition: transform 240ms var(--ease-out);
+  }
+  #screen-games .gh-card:hover .gh-go { transform: translateX(2px); }
+  /* «Новинка» у входа — ярлычок сразу после названия (в углу наезжал на кружок, а на кромке его срезал overflow) */
+  #screen-games .gh-card .gcv-flag { position: static; display: inline-block; vertical-align: 2px; margin-left: 8px; }
+  /* «Разговор с Комдори» — заливка цветом темы (как прежний баннер), белый текст */
+  #screen-games .gh-card.gh-talk {
+    color: #fff; border-color: transparent;
+    background: radial-gradient(120% 160% at 100% 0%, rgba(255, 255, 255, .12) 0%, rgba(255, 255, 255, 0) 55%), linear-gradient(135deg, var(--coral) 0%, var(--berry) 100%);
+    box-shadow: 0 14px 28px -14px rgba(var(--shade-rgb, var(--accent-rgb)), .6);
+  }
+  #screen-games .gh-card.gh-talk .gh-t { color: #fff; }
+  #screen-games .gh-card.gh-talk .gh-s { color: #fff; }
+  #screen-games .gh-card.gh-talk .gh-go { background: rgba(255, 255, 255, .95); color: var(--berry); box-shadow: 0 4px 12px -4px rgba(0, 0, 0, .3); }
+  #screen-games .gh-card.gh-talk .km-new { background: #fff; color: var(--berry); }
+
+  /* ── тёмная тема: тёмная поверхность с оттенком раздела, светлый акцент; яркие — заливка остаётся ── */
+  body.theme-dark #screen-games .game-card-v2 {
+    background: linear-gradient(110deg, rgba(var(--a), .05) 0%, rgba(var(--a), .12) 100%), var(--dk-surf, #1E1E1E) !important;
+    border-color: rgba(var(--a), .26) !important;
+    box-shadow: 0 10px 22px -16px rgba(0, 0, 0, .7) !important;
+  }
+  body.theme-dark #screen-games .game-card-v2:hover { border-color: rgba(var(--a), .45) !important; }
+  body.theme-dark #screen-games .game-card-v2 .gcv-emoji-icon { background: rgba(var(--a), .20); color: var(--lt-a); }
+  body.theme-dark #screen-games .game-card-v2 .gcv-emoji-icon.gcv-svg { color: var(--lt-a); }
+  body.theme-dark #screen-games .gcv-head .gcv-ko { color: var(--lt-a); }
+  body.theme-dark #screen-games .gcv-foot .gcv-xp { color: var(--lt-a); background: rgba(var(--a), .18); }
+  body.theme-dark #screen-games .game-card-v2.gcv-of-day {
+    border-color: var(--duo-gold, var(--gold)) !important;
+    box-shadow: 0 0 0 1px var(--duo-gold, var(--gold)), 0 10px 22px -16px rgba(0, 0, 0, .7) !important;
+  }
+  body.theme-dark #screen-games .game-card-v2.gs-hot {
+    background: radial-gradient(120% 140% at 100% 0%, rgba(255, 255, 255, .10) 0%, rgba(255, 255, 255, 0) 55%), linear-gradient(135deg, var(--f1) 0%, var(--f2) 100%) !important;
+    border-color: rgba(255, 255, 255, .08) !important;
+    box-shadow: 0 12px 24px -14px rgba(0, 0, 0, .8) !important;
+  }
+  body.theme-dark #screen-games .game-card-v2.gc-music.gs-hot {
+    background: radial-gradient(90% 160% at 100% 0%, rgba(243, 162, 227, .24) 0%, rgba(243, 162, 227, 0) 60%), linear-gradient(135deg, var(--f1) 0%, var(--f2) 100%) !important;
+  }
+  body.theme-dark #screen-games .game-card-v2.gs-hot .gcv-emoji-icon,
+  body.theme-dark #screen-games .game-card-v2.gs-hot .gcv-emoji-icon.gcv-svg { background: rgba(255, 255, 255, .16); color: #fff; }
+  body.theme-dark #screen-games .game-card-v2.gs-hot .gcv-head .gcv-ko { color: rgba(255, 255, 255, .95); }
+  body.theme-dark #screen-games .game-card-v2.gs-hot .gcv-foot .gcv-xp { color: var(--f2); background: rgba(255, 255, 255, .9); }
+  body.theme-dark #screen-games .game-card-v2.gs-hot.gcv-of-day { box-shadow: 0 0 0 2px var(--duo-gold, var(--gold)), 0 12px 24px -14px rgba(0, 0, 0, .8) !important; }
+  body.theme-dark #screen-games .gh-card {
+    background: linear-gradient(120deg, rgba(var(--a), .16) 0%, rgba(var(--a), .06) 100%), var(--dk-surf, #1E1E1E);
+    border-color: rgba(var(--a), .24); box-shadow: 0 12px 26px -14px rgba(0, 0, 0, .7);
+  }
+  /* в тёмной --berry — светлые чернила, поэтому заливка — --grad-coral темы (под белый текст; у «Огня» это градиент)
+     и лёгкое затемнение сверху: белая подпись ≥ 4.5:1 и на самом светлом крае */
+  body.theme-dark #screen-games .gh-card.gh-talk {
+    background: radial-gradient(120% 160% at 100% 0%, rgba(255, 255, 255, .08) 0%, rgba(255, 255, 255, 0) 55%), linear-gradient(rgba(0, 0, 0, .18), rgba(0, 0, 0, .18)), var(--grad-coral, #A53A52);
+    border-color: rgba(255, 255, 255, .08);
+  }
+  body.theme-dark #screen-games .gh-art { filter: drop-shadow(0 0 1px rgba(255, 255, 255, .25)) drop-shadow(0 8px 10px rgba(0, 0, 0, .45)); }
+  body.theme-dark #screen-games .gh-ico { background: rgba(var(--a), .22); color: var(--lt-a); }
+  body.theme-dark #screen-games .gh-go { background: rgba(255, 255, 255, .08); color: var(--lt-a); box-shadow: none; }
+  body.theme-dark #screen-games .gh-card.gh-talk .gh-go { background: rgba(255, 255, 255, .92); color: rgb(var(--accent-rgb)); }
+  body.theme-dark #screen-games .gh-card.gh-talk .km-new { color: rgb(var(--accent-rgb)); }
+
+  /* спокойные анимации и «уменьшить движение» */
+  body.calm-motion #screen-games .game-card-v2,
+  body.calm-motion #screen-games .gh-card,
+  body.calm-motion #screen-games .gh-go { transition: none !important; }
+  body.calm-motion #screen-games .game-card-v2:hover,
+  body.calm-motion #screen-games .gh-card:hover,
+  body.calm-motion #screen-games .gh-card:hover .gh-go { transform: none !important; }
+  @media (prefers-reduced-motion: reduce) {
+    #screen-games .game-card-v2, #screen-games .gh-card, #screen-games .gh-go { transition: none !important; }
+  }
+
+  /* ───────── «Подбери картинку» (12.2026): 🔊 у слова, подписи под картинками после ответа ───────── */
+  .match-say {
+    position: absolute; top: 6px; left: 6px; z-index: 2; width: 34px; height: 34px; padding: 0; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 13px;
+    color: var(--coral); background: var(--card); border: 1px solid var(--line); box-shadow: 0 2px 0 rgba(92, 42, 51, .08);
+  }
+  .match-cap {
+    display: block; max-width: 100%; margin-top: 6px; padding: 0 6px; font-size: 11.5px; font-weight: 600; line-height: 1.25;
+    color: var(--soft); text-align: center; overflow-wrap: anywhere;
+  }
+  .match-cap[hidden] { display: none; }
+  html.km-land #game-modal .game-page-card:has(> div > [onclick^="pickMatch"]) .match-cap { margin-top: 2px; font-size: 10.5px; }
+
+  /* ───────── K-Pop Fill 2.1 (12.2026): «кассета» — лобби, раунд, разбор после ответа ─────────
+     Разметка — renderKpopLobby / renderKpop / _kpopShowAfter / _kpCassette в app.js. Цвета интерфейса —
+     переменные темы (все темы и тёмная без отдельных правил); кассета — своя палитра-иллюстрация,
+     тон по артисту. Анимация — только transform/opacity; calm-motion и reduced-motion её выключают. */
+
+  /* Кассета (SVG) */
+  .kp-cas { display: block; width: 100%; height: auto; overflow: visible;
+    --cs: #D9486A; --cs2: #B4304F; --cl: #F6EEDF; --ct: #3B2730; --cw: #2A1A1E; --ctape: #5B3B2F; }
+  .kp-cas.kp-tone-coral { --cs: #E8673F; --cs2: #C24E2B; }
+  .kp-cas.kp-tone-lilac { --cs: #8C6AD6; --cs2: #6B4EB3; }
+  .kp-cas.kp-tone-mint  { --cs: #2FA58A; --cs2: #1E7F69; }
+  .kp-cas.kp-tone-gold  { --cs: #E0A63A; --cs2: #B98322; }
+  .kp-cas-shell { fill: var(--cs); stroke: var(--cs2); stroke-width: 1.5; }
+  .kp-cas-gloss { fill: #fff; fill-opacity: .1; }
+  .kp-cas-label { fill: var(--cl); }
+  .kp-cas-rule { stroke: var(--ct); stroke-opacity: .16; stroke-width: 1; }
+  .kp-cas-txt { font-family: 'Fraunces', Georgia, serif; font-style: italic; font-weight: 600; fill: var(--ct); }
+  .kp-cas-cover { fill: var(--cl); transform-box: fill-box; transform-origin: right center; transform: scaleX(0); }
+  .kp-cas-win { fill: var(--cw); fill-opacity: .84; }
+  .kp-cas-pack { fill: var(--ctape); }
+  .kp-reel { transform-box: fill-box; transform-origin: center; animation: kpReel 2.2s linear infinite paused; }
+  .kp-reel-hub { fill: #F3EAE5; }
+  .kp-reel-core, .kp-reel-tooth { fill: var(--cw); }
+  .kp-cas-foot { fill: var(--cs2); }
+  .kp-cas-hole { fill: var(--cw); fill-opacity: .72; }
+  .kp-cas-screw { fill: #fff; fill-opacity: .55; stroke: #000; stroke-opacity: .22; stroke-width: .8; }
+  @keyframes kpReel { to { transform: rotate(360deg); } }
+  /* катушки крутятся: пока звучит строка (кнопка с data-playing), пока открыт клип, после верного ответа */
+  .kp-stage.is-clip .kp-reel, .kp-cas.is-spin .kp-reel { animation-play-state: running; }
+  .kp-stage:has([data-playing]) .kp-reel { animation-play-state: running; }
+  .kp-cas-a { transition: opacity .15s ease-out; }
+  .kp-cas.is-rev .kp-cas-a { opacity: 0; }
+  .kp-cas.is-rev .kp-cas-cover { animation: kpInk .6s ease-out .1s both; }
+  @keyframes kpInk { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+  .kp-cas.is-bop { animation: kpBop .45s ease-out; }
+  @keyframes kpBop { 40% { transform: translateY(-5px) rotate(-2deg); } }
+
+  /* Лобби */
+  .kp-hero { display: grid; grid-template-columns: minmax(0, 1fr) clamp(104px, 33%, 168px); align-items: center; gap: 14px; padding: 0 0 18px; border-bottom: 1px solid var(--line); }
+  .kp-hero-h { margin: 0; font-family: 'Fraunces', Georgia, serif; font-size: clamp(27px, 7.6vw, 36px); font-weight: 700; line-height: 1.05; letter-spacing: -.01em; color: var(--berry); }
+  .kp-hero-t { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
+  .kp-hero-m { margin-top: 6px; font-size: 12px; color: var(--soft); }
+  .kp-hero-art { transform: rotate(-9deg); }
+  .kp-hero-art.is-hello { animation: kpHello .5s ease-out both; }
+  .kp-hero-art.is-hello .kp-reel { animation: kpReel 1.4s ease-out 2; }
+  @keyframes kpHello { from { opacity: 0; transform: translateY(12px) rotate(-2deg); } to { opacity: 1; transform: rotate(-9deg); } }
+  .kp-sec { margin: 20px 0 10px; font-size: 16px; font-weight: 800; color: var(--berry); }
+  .kp-sec-m { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: var(--soft); }
+  .kp-modes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .kp-mode, .kp-len, .kp-art-row {
+    font: inherit; font-weight: 700; color: var(--ink); background: var(--card); border: 1.5px solid var(--line); cursor: pointer;
+    transition: border-color .2s ease-out, background-color .2s ease-out, color .2s ease-out, transform .2s ease-out;
+  }
+  .kp-mode { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 12px 14px; border-radius: 16px; font-size: 15px; text-align: left; }
+  .kp-mode > i:first-child { flex: 0 0 22px; font-size: 18px; text-align: center; color: var(--berry); }
+  .kp-mode > span { flex: 1 1 auto; min-width: 0; }
+  .kp-mode-ok { font-size: 18px; color: var(--coral); opacity: 0; transform: scale(.6); transition: opacity .2s ease-out, transform .2s ease-out; }
+  .kp-mode.active { border-color: var(--coral); background: rgba(var(--rose-rgb), .14); }
+  .kp-mode.active .kp-mode-ok { opacity: 1; transform: none; }
+  .kp-lens { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.7fr); gap: 8px; }
+  .kp-len { min-height: 46px; padding: 8px 6px; border-radius: 999px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kp-len.active { background: var(--grad-coral); border-color: transparent; color: #FFF6F8; }
+  .kp-mode:active, .kp-len:active, .kp-art-row:active { transform: scale(.98); }
+  .kp-art-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 12px 16px; border-radius: 16px; font-size: 15px; text-align: left; }
+  .kp-art-row > i:first-child { font-size: 17px; color: var(--coral); }
+  .kp-art-row > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kp-art-chev { font-size: 13px; color: var(--soft); transition: transform .25s ease-out; }
+  .kp-art-row.open .kp-art-chev { transform: rotate(90deg); }
+  .kp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .kp-bias { margin-top: 10px; }
+  .kp-chips .wt-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 16px; font-size: 14px; font-weight: 700; color: var(--ink); }
+  .kp-chips .wt-chip.active { color: #FFF6F8; }
+  .kp-chips .wt-chip .kp-n { font-size: 11px; font-weight: 700; opacity: .65; }
+  .kp-chips .wt-chip.active .kp-n { opacity: 1; }
+  .kp-note { font-size: 12px; line-height: 1.5; color: var(--soft); margin-top: 8px; }
+  .kp-note.kp-warn { color: var(--bad-ink); }
+  .kp-note.kp-legal { text-align: center; margin-top: 12px; font-size: 11.5px; }
+  /* «Начать игру» всегда под рукой: липнет к низу экрана, когда список артистов раскрыт */
+  .kp-go { position: sticky; bottom: 0; z-index: 2; margin: 18px -4px 0; padding: 10px 4px calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--cream); }
+  body.theme-dark .kp-go { background: var(--linen); }
+  @media (max-height: 560px) { .kp-go { position: static; } }
+  @media (min-height: 561px) { html:not(.km-land) #game-modal:has(.kp-go) { scroll-padding-bottom: 120px; } }
+  .kp-free { display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 10px; font-size: 13px; font-weight: 600; color: var(--soft); }
+  .kp-free i { color: var(--gold-ink); }
+  .kp-free-fin { margin: 12px 0 0; }
+  .kp-play { min-height: 56px; border-radius: 16px; font-size: 17px; font-weight: 800; }
+  .kp-best { text-align: center; font-size: 12px; font-weight: 600; color: var(--soft); margin-top: 10px; }
+
+  /* Раунд */
+  .kp-status { display: flex; justify-content: space-between; align-items: center; margin: -8px 0 12px; font-size: 12px; font-weight: 700; color: var(--soft); }
+  .kp-lives { font-size: 15px; letter-spacing: 2px; }
+  .kp-streak {
+    height: 0; overflow: hidden; opacity: 0; text-align: center; font-size: 12.5px; font-weight: 800; color: var(--coral);
+    transition: height .25s ease-out, opacity .25s ease-out, margin .25s ease-out;
+  }
+  .kp-streak.on { height: 22px; opacity: 1; margin: -8px 0 8px; }
+  .kp-card { position: relative; container-type: inline-size; overflow: hidden; margin-bottom: 14px; padding: 16px 16px 18px; border-radius: 22px; background: var(--grad-berry); color: #FDF6F8; text-align: left; }
+  .kp-deck-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .kp-eyebrow { padding-top: 4px; font-size: 11px; font-weight: 800; letter-spacing: .16em; line-height: 1.4; color: var(--gold-soft); }
+  .kp-deck-art { flex: 0 0 auto; width: 96px; margin: -4px -4px -2px 0; transform: rotate(8deg); }
+  .kp-line { margin-top: 10px; font-size: clamp(21px, 6.2vw, 27px); font-weight: 700; line-height: 1.42; color: #FDF6F8; word-break: keep-all; overflow-wrap: anywhere; }
+  .kp-gap { display: inline-block; min-width: 2.6em; padding: 0 .2em; border-bottom: 3px solid var(--gold-soft); color: var(--gold-soft); text-align: center; line-height: 1.05; }
+  body.theme-dark .kp-eyebrow, body.theme-dark .kp-gap:not(.is-filled) { color: var(--gold); border-bottom-color: var(--gold); }
+  /* фокус с клавиатуры на тёмной карточке — светлое кольцо */
+  .kp-card :focus-visible { outline-color: #FDF6F8; }
+  .kp-tr { margin-top: 8px; font-size: 14px; font-style: italic; line-height: 1.45; color: rgba(253, 246, 248, .82); }
+  /* после ответа строка «защёлкивается»: вместо «?» — верное слово, в переводе — его значение */
+  .kp-gap.is-filled { min-width: 0; padding: 0 .28em; border-bottom: 0; border-radius: 8px; background: rgba(132, 196, 116, .30); color: #E6F6E0; animation: kpSnap .3s ease-out; }
+  @keyframes kpSnap { from { opacity: .4; transform: scale(.86); } to { opacity: 1; transform: none; } }
+  .kp-tr b { font-style: normal; color: #FDF6F8; }
+  /* «Послушать» на карточке (режим «Текст»): до ответа — строка с паузой на месте пропуска */
+  .kp-line-say {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin-top: 12px; padding: 8px 16px; border-radius: 999px;
+    border: 1px solid rgba(253, 246, 248, .30); background: rgba(253, 246, 248, .12); color: #FDF6F8;
+    font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer;
+    transition: background-color .2s ease-out, border-color .2s ease-out, transform .2s ease-out;
+  }
+  .kp-line-say i { font-size: 14px; }
+  .kp-line-say:active { transform: scale(.97); }
+  .kp-line-say[data-playing] { background: rgba(253, 246, 248, .24); border-color: rgba(253, 246, 248, .55); }
+  @media (hover: hover) { .kp-line-say:hover { background: rgba(253, 246, 248, .20); } }
+  @container (min-width: 500px) {
+    .kp-stage:not(.is-listen) .kp-deck-in { display: grid; grid-template-columns: minmax(0, 1fr) 150px; grid-template-areas: "eb art" "ln art" "tr art" "say art"; column-gap: 18px; align-content: start; }
+    .kp-stage:not(.is-listen) .kp-deck-top { display: contents; }
+    .kp-stage:not(.is-listen) .kp-eyebrow { grid-area: eb; }
+    .kp-stage:not(.is-listen) .kp-deck-top > .kp-deck-art { grid-area: art; align-self: center; width: 150px; margin: 0 -6px 0 0; transform: rotate(-8deg); }
+    .kp-stage:not(.is-listen) .kp-line { grid-area: ln; }
+    .kp-stage:not(.is-listen) .kp-tr { grid-area: tr; }
+    .kp-stage:not(.is-listen) .kp-line-say { grid-area: say; justify-self: start; }
+  }
+  /* «На слух»: кассета — сам плеер, кнопка рядом */
+  .kp-listen-box { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 14px; }
+  .kp-art-big { width: min(190px, 56%); margin: 0; transform: rotate(-5deg); }
+  .kp-listen-btn {
+    flex: 0 0 auto; width: 68px; height: 68px; border: none; border-radius: 50%; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; font-size: 24px; color: #FFF6F8;
+    background: linear-gradient(140deg, var(--coral), var(--gold));
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .25), inset 0 1px 0 rgba(255, 255, 255, .3);
+    transition: transform .2s ease-out;
+  }
+  .kp-listen-btn:active { transform: scale(.95); }
+  body.theme-dark .kp-listen-btn { background: var(--dk-fill-deep); }
+  .kp-opts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  /* плитка — общий .btn-ghost (рамка и «губа» с !important); здесь только форма и состояния ответа */
+  .kp-opts .kp-opt {
+    position: relative; display: flex; align-items: center; justify-content: flex-start; height: auto; min-height: 64px;
+    padding: 14px 38px 14px 16px; border-radius: 18px;
+    font-size: 19px; font-weight: 700; text-align: left; word-break: keep-all; overflow-wrap: anywhere;
+    transition: background-color .2s ease-out, border-color .2s ease-out, color .2s ease-out, transform .2s ease-out;
+  }
+  .kp-opt-t { min-width: 0; }
+  .kp-key { position: absolute; top: 6px; left: 9px; font-size: 9.5px; font-weight: 700; color: var(--hush); }
+  @media (hover: none) { .kp-key { display: none; } }
+  /* после ответа все варианты disabled; верный и выбранный — без приглушения .btn:disabled, с ✓ / ✕ справа
+     (у .btn::after — блик, у disabled он скрыт: здесь псевдоэлемент — значок) */
+  .kp-opts .kp-opt:disabled { cursor: default; }
+  .kp-opts .kp-opt.is-ok, .kp-opts .kp-opt.is-bad { opacity: 1; }
+  .kp-opts .kp-opt.is-ok, .kp-opts .kp-opt.is-ok:hover { background: rgba(132, 196, 116, .22) !important; border-color: var(--ok-ink) !important; color: var(--ok-deep) !important; }
+  .kp-opts .kp-opt.is-bad, .kp-opts .kp-opt.is-bad:hover { background: var(--bad-bg) !important; border-color: var(--bad-line) !important; color: var(--bad-ink) !important; }
+  .kp-opts .kp-opt.is-ok::after, .kp-opts .kp-opt.is-bad::after {
+    display: block; inset: auto; top: 50%; right: 14px; transform: translateY(-50%); z-index: 3;
+    background: none; animation: none; border-radius: 0; font-size: 20px; font-weight: 800; line-height: 1;
+  }
+  .kp-opts .kp-opt.is-ok::after { content: '✓'; color: var(--ok-ink); }
+  .kp-opts .kp-opt.is-bad::after { content: '✕'; color: var(--bad-ink); }
+
+  /* Разбор после ответа */
+  .kp-after {
+    position: relative; container-type: inline-size; margin-top: 14px; padding: 16px; border-radius: 20px;
+    background: var(--card); border: 1.5px solid rgba(var(--rose-rgb), .35); animation: kpAfterIn .25s ease-out;
+  }
+  @keyframes kpAfterIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .kp-res-head { display: flex; align-items: center; gap: 10px; }
+  .kp-res-ic { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; font-size: 14px; }
+  .kp-after.ok .kp-res-ic { background: var(--ok-ink); color: var(--card); }
+  .kp-after.bad .kp-res-ic { border: 2px solid var(--bad-ink); color: var(--bad-ink); }
+  .kp-verdict { flex: 1 1 auto; min-width: 0; font-size: 19px; font-weight: 800; }
+  .kp-after.ok .kp-verdict { color: var(--ok-ink); }
+  .kp-after.bad .kp-verdict { color: var(--bad-ink); }
+  .kp-res-xp { flex: 0 0 auto; font-size: 16px; font-weight: 800; color: var(--ok-ink); }
+  .kp-full { margin-top: 12px; font-size: 21px; font-weight: 700; line-height: 1.5; color: var(--berry); word-break: keep-all; overflow-wrap: anywhere; }
+  .kp-mark { padding: 1px 6px; border-radius: 8px; background: rgba(132, 196, 116, .28); color: var(--ok-deep); font-weight: 800; }
+  .kp-tr2 { margin-top: 4px; font-size: 14px; line-height: 1.5; color: var(--soft); }
+  .kp-tr2 b { color: var(--berry); }
+  .kp-ans-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; }
+  @container (min-width: 440px) { .kp-ans-row.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  .kp-ans { position: relative; min-width: 0; padding: 10px 12px; border-radius: 14px; }
+  .kp-ans.is-ok { background: rgba(132, 196, 116, .16); }
+  .kp-ans.is-bad { background: var(--bad-bg); }
+  .kp-ans-l { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; }
+  .kp-ans.is-ok .kp-ans-l { color: var(--ok-ink); }
+  body:not(.theme-dark) .kp-ans.is-ok .kp-ans-l { color: var(--ok-deep); }
+  .kp-ans.is-bad .kp-ans-l { color: var(--bad-ink); }
+  .kp-ans-w { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-top: 4px; }
+  .kp-ans.is-ok .kp-ans-w { padding-right: 40px; }
+  .kp-word-ko { font-size: 22px; font-weight: 800; color: var(--berry); }
+  .kp-word-tr { font-size: 12.5px; font-weight: 600; color: var(--coral); }
+  .kp-word-ru { font-size: 14px; color: var(--ink); }
+  .kp-ans.is-ok .kp-word-tr { color: var(--text2); }
+  /* ♡ «в Мои слова» — на карточке верного ответа, крупнее общего (26px): удобная зона нажатия */
+  .kp-ans .word-heart-btn { top: 50% !important; right: 8px !important; transform: translateY(-50%); width: 36px !important; height: 36px !important; font-size: 14px !important; }
+  .kp-gram { margin-top: 10px; padding: 9px 11px; border-radius: 12px; font-size: 12.5px; line-height: 1.5; color: var(--berry); background: rgba(var(--rose-rgb), .10); }
+  .kp-acts { display: flex; gap: 10px; margin-top: 14px; }
+  .kp-acts .btn { flex: 1 1 0; min-width: 0; min-height: 50px; padding: 11px 10px; border-radius: 14px; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* узкий разбор (телефон лёжа — правая колонка): «Послушать» — только значок, «Дальше» — во всю ширину */
+  @container (max-width: 330px) {
+    .kp-acts .kp-say { flex: 0 0 52px; padding: 0; }
+    .kp-acts .kp-say span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  }
+  .kp-songrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .kp-song { flex: 1 1 220px; min-width: 0; display: flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 1.45; color: var(--soft); }
+  .kp-song > i { color: var(--coral); }
+  .kp-clip-acts { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+  .kp-clip-btn {
+    display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 7px 14px; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--card); font: inherit; font-size: 13.5px; font-weight: 700; color: var(--berry); cursor: pointer;
+    transition: border-color .2s ease-out, background-color .2s ease-out;
+  }
+  .kp-clip-btn > i { font-size: 16px; color: #E62117; }
+  .kp-clip-btn[aria-expanded="true"] { border-color: var(--coral); background: rgba(var(--rose-rgb), .12); }
+  .kp-yt-link { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 4px; font-size: 12.5px; font-weight: 600; color: var(--soft); text-decoration: underline; text-underline-offset: 2px; }
+  .kp-yt-link i { font-size: 10px; }
+  .kp-clip { margin-top: 12px; max-width: 560px; }
+  .kp-clip-frame { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 14px; background: #000; animation: kpAfterIn .25s ease-out; }
+  .kp-clip-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .kp-hint { text-align: center; font-size: 11px; color: var(--soft); margin-top: 14px; }
+  .kp-fin-m { margin-top: 12px; font-size: 13px; font-weight: 700; color: var(--berry); }
+
+  body.calm-motion .kp-after, body.calm-motion .kp-clip-frame, body.calm-motion .kp-hero-art.is-hello, body.calm-motion .kp-cas.is-bop, body.calm-motion .kp-gap.is-filled { animation: none; }
+  body.calm-motion .kp-reel, body.calm-motion .kp-hero-art.is-hello .kp-reel, body.calm-motion .kp-cas.is-rev .kp-cas-cover { animation: none; }
+  body.calm-motion .kp-streak, body.calm-motion .kp-opt, body.calm-motion .kp-listen-btn, body.calm-motion .kp-mode,
+  body.calm-motion .kp-len, body.calm-motion .kp-art-row, body.calm-motion .kp-cas-a { transition: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .kp-after, .kp-clip-frame, .kp-hero-art.is-hello, .kp-cas.is-bop, .kp-gap.is-filled { animation: none; }
+    .kp-reel, .kp-hero-art.is-hello .kp-reel, .kp-cas.is-rev .kp-cas-cover { animation: none; }
+    .kp-streak, .kp-opt, .kp-listen-btn, .kp-mode, .kp-len, .kp-art-row, .kp-cas-a { transition: none; }
   }
 
   /* ───────── Дашборд аналитики: подробная таблица учениц ───────── */
@@ -6168,6 +6954,26 @@ body.calm-motion .talk-wave i { height: 10px; }
   #home-greet-avatar.home-greet-avatar.has-photo {
     background-image: var(--user-avatar);
   }
+  /* Комдори «выходит из рамки» (07.12.2026): круг остаётся подложкой, мишка — отдельный
+     слой поверх. Низ слоя обрезан по внутреннему кругу рамки, верх открыт — голова
+     выглядывает над рамкой. Только мишка по умолчанию: фото ученицы (applyAvatar
+     ставит .photo-zoom и инлайн-фон) по-прежнему целиком в круге. */
+  #home-greet-avatar.home-greet-avatar:not(.photo-zoom) {
+    --hga-r: 39px;   /* радиус внутреннего круга: (84 − 2×3) / 2 */
+    --hga-up: 30px;  /* насколько слой с мишкой поднимается над кругом */
+    position: relative;
+    overflow: visible;
+    background-image: none;
+  }
+  #home-greet-avatar.home-greet-avatar:not(.photo-zoom)::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    top: calc(-1 * var(--hga-up));
+    background: url('assets/bear1.webp') 50% -8px / 118% auto no-repeat;
+    clip-path: inset(0 round 0 0 var(--hga-r) var(--hga-r));
+    pointer-events: none;
+  }
 
   /* Floating bear on the home greeting / hero corner */
   .duo-mascot {
@@ -6635,6 +7441,56 @@ body.calm-motion .talk-wave i { height: 10px; }
     --duo-sage:#6E6E6E; --duo-sage-deep:#4A4A4A;
     --duo-cream:#FAFAFA; --duo-paper:#F6F6F6; --duo-blush:#ECECEC; --duo-ink-line:#2B2B2B;
   }
+  /* Корея — цвета флага 태극기: тёмно-синий + красный (тема для мужской аудитории, 07.12.2026).
+     Роли: --coral (выбор, ссылки, иконки, активное) — СИНИЙ, потому что красным в приложении
+     помечается «неверно» и выбранный ответ не должен выглядеть ошибкой. Красный флага — главные
+     кнопки (--duo-coral, градиент красный → бордо → ночной синий), --plum (надзаголовки) и баннеры.
+     Светлые красные тинты читаются как розовый, поэтому подложки, рамки и тени — синие. */
+  body.ct-korea {
+    --cream:#FBFCFF; --linen:#EEF2F9; --paper:#F5F7FC; --blush:#E3E9F5; --petal:#C9D5EC; --rose:#9AAED6;
+    --coral:#1F4FA0; --plum:#C8102E; --berry:#0F2A5C; --ink:#0A1A3A;
+    --line:rgba(15,42,92,.17); --line-strong:rgba(15,42,92,.27);
+    --soft:rgba(15,42,92,.84); --hush:rgba(15,42,92,.74); --text2:rgba(15,42,92,.88); --veil:rgba(15,42,92,.05);
+    --accent-rgb:31,79,160; --rose-rgb:154,174,214; --petal-rgb:201,213,236; --ink-rgb:15,42,92; --shade-rgb:15,42,92;
+    --grad-coral:linear-gradient(140deg,#D0142F 0%,#8E1030 48%,#0F2A5C 100%);
+    --grad-warm:linear-gradient(140deg,#C8102E 0%,#0F3B8C 100%);
+    --grad-berry:linear-gradient(150deg,#123A7A 0%,#0A1A3A 100%);
+    --grad-cream:linear-gradient(180deg,#FFFFFF 0%,#F5F7FC 100%);
+    --duo-coral:#C8102E; --duo-coral-deep:#8C0B20; --duo-rose:#1F4FA0; --duo-rose-deep:#143877;
+    --duo-berry:#0F2A5C; --duo-berry-deep:#081838;
+    --duo-cream:#FBFCFF; --duo-paper:#F5F7FC; --duo-blush:#E3E9F5; --duo-ink-line:#0F2A5C;
+  }
+  /* Огонь — пламя: красный → оранжевый → янтарь (тема для мужской аудитории, 07.12.2026).
+     Тёплый светлый фон, главные действия — градиент пламени (см. «ОГОНЬ: ПЛАМЯ» в конце файла).
+     Акцент текстом: --coral 5.1:1 на белом, --plum/--duo-berry 6.6:1, --duo-coral 4.6:1;
+     белый на градиенте пламени 3.9–5.8:1 (на середине 4.8:1), на --duo-coral 4.6:1. */
+  body.ct-fire {
+    --cream:#FFF7EE; --linen:#FFEDDD; --paper:#FFF8F1; --blush:#FFEADB; --petal:#FFD3B4; --rose:#FFA97A;
+    --coral:#C93A0E; --plum:#B4230E; --berry:#6A1608; --ink:#2A0D05;
+    --line:rgba(59,21,8,.15); --line-strong:rgba(59,21,8,.25);
+    --soft:rgba(59,21,8,.84); --hush:rgba(59,21,8,.72); --text2:rgba(59,21,8,.88); --veil:rgba(59,21,8,.05);
+    --accent-rgb:226,64,12; --rose-rgb:255,169,122; --petal-rgb:255,211,180; --ink-rgb:59,21,8; --shade-rgb:80,25,8;
+    --grad-coral:linear-gradient(135deg,#C81E0F 0%,#D9300C 50%,#E8480C 100%);
+    --grad-warm:linear-gradient(140deg,#F26A10 0%,#C81E0F 100%);
+    --grad-berry:linear-gradient(150deg,#8A1D09 0%,#2A0E05 100%);
+    --grad-cream:linear-gradient(180deg,#FFFFFF 0%,#FFF8F1 100%);
+    --duo-coral:#D93C0B; --duo-coral-deep:#9A2507; --duo-rose:#E2400C; --duo-rose-deep:#A82E08;
+    --duo-berry:#B4230E; --duo-berry-deep:#6E1406;
+    --duo-cream:#FFFBF6; --duo-paper:#FFF8F1; --duo-blush:#FFEADB; --duo-ink-line:#3B1508;
+  }
+  /* «Корея»: баннер праздника — красный флага (в остальных темах он цвета --coral) */
+  body.ct-korea .culture-banner { background: var(--duo-coral) !important; color: #fff !important; }
+  /* Тени в цветовых темах. В :root тени собраны из var(--rose-rgb)/var(--accent-rgb) и литерала
+     92,42,51 — такие токены вычисляются на <html>, где действует палитра Madie, поэтому во всех
+     свотчах тени и свечение оставались розоватыми. Здесь они пересобраны на body, где живёт тема.
+     Тёмная тема идёт ниже и задаёт свои (чёрные) тени — она по-прежнему побеждает. */
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire) {
+    --shadow-xs: 0 1px 1px rgba(var(--shade-rgb),.04);
+    --shadow-sm: 0 1px 2px rgba(var(--shade-rgb),.04), 0 2px 6px rgba(var(--rose-rgb),.10);
+    --shadow-md: 0 2px 6px rgba(var(--shade-rgb),.05), 0 8px 22px -10px rgba(var(--accent-rgb),.22);
+    --shadow-lg: 0 4px 12px -4px rgba(var(--shade-rgb),.10), 0 18px 40px -16px rgba(var(--accent-rgb),.30);
+    --shadow-glow: 0 0 0 4px rgba(var(--rose-rgb),.18), 0 10px 28px -10px rgba(var(--accent-rgb),.45);
+  }
   /* Ч/б тема: «тёплые» розовые поверхности заданы литеральными hex'ами (не через
      токены), поэтому переменные их не перекрашивают — глушим вручную в серый.
      :not(.theme-dark) — страховка: эти светлые !important-оверрайды НИКОГДА не
@@ -6671,7 +7527,8 @@ body.calm-motion .talk-wave i { height: 10px; }
   body.ct-blossom .culture-banner,
   body.ct-lime    .culture-banner,
   body.ct-sky     .culture-banner,
-  body.ct-mono    .culture-banner {
+  body.ct-mono    .culture-banner,
+  body.ct-fire  .culture-banner {
     background: var(--coral) !important; color: #fff !important;
   }
   body.theme-dark .culture-banner {
@@ -6683,6 +7540,8 @@ body.calm-motion .talk-wave i { height: 10px; }
   body.ct-lime    .goal-done,
   body.ct-sky     .goal-done,
   body.ct-mono    .goal-done,
+  body.ct-korea   .goal-done,
+  body.ct-fire  .goal-done,
   body.theme-dark .goal-done {
     background: rgba(var(--accent-rgb), .12) !important;
   }
@@ -7044,8 +7903,9 @@ body.calm-motion .talk-wave i { height: 10px; }
   /* Активный пункт навигации в тёмной теме: --coral (#BC4B5E) на тёмном давал 3.38:1
      (мелкий текст, нужно 4.5). Осветляем розовый до ≈5.9:1. !important — чтобы перебить
      duo-слой .nav-item.active. */
-  body.theme-dark .nav-item.active { color: #EA8CA0 !important; }
-  body.theme-dark .nav-item.active i { color: #EA8CA0 !important; }
+  /* --dk-nav задают тёмные свотчи (= их --dk-ink); без свотча — прежний розовый Madie. */
+  body.theme-dark .nav-item.active { color: var(--dk-nav, #EA8CA0) !important; }
+  body.theme-dark .nav-item.active i { color: var(--dk-nav, #EA8CA0) !important; }
   /* ───── ТЁМНАЯ ВЕРСИЯ КАЖДОГО СВОТЧА ─────
      body.ct-X.theme-dark (специфичность 0,2,1) перебивает базовую тёмную (0,1,1):
      сохраняем проверенные тёмные поверхности/текст/тени/статусы, но перекрашиваем
@@ -7057,7 +7917,7 @@ body.calm-motion .talk-wave i { height: 10px; }
     --grad-coral:#1F7468; --grad-warm:#1B6359; --grad-berry:#14302C;
     --shadow-glow:0 0 0 4px rgba(46,152,138,.18), 0 10px 28px -10px rgba(46,152,138,.4);
     --duo-coral:#1F7468; --duo-coral-deep:#155349; --duo-rose:#2C7A6E; --duo-rose-deep:#1C5A50; --duo-berry:#1F7468; --duo-berry-deep:#16453E; --duo-blush:#1E2F2B;
-    --dk-fill:#2E988A; --dk-fill-deep:#1F7468; --dk-ink:#4BB6A6; --dk-surf:#16322D; --dk-surf-2:#1B3D37;
+    --dk-fill:#2E988A; --dk-fill-deep:#1F7468; --dk-ink:#4BB6A6; --dk-surf:#16322D; --dk-surf-2:#1B3D37; --dk-nav:#4BB6A6;
   }
   body.ct-blossom.theme-dark {
     --coral:#C75BA0; --plum:#D77FB8;
@@ -7065,7 +7925,7 @@ body.calm-motion .talk-wave i { height: 10px; }
     --grad-coral:#A53A82; --grad-warm:#913874; --grad-berry:#2A1726;
     --shadow-glow:0 0 0 4px rgba(199,91,160,.18), 0 10px 28px -10px rgba(199,91,160,.4);
     --duo-coral:#A53A82; --duo-coral-deep:#7C2C61; --duo-rose:#B84E96; --duo-rose-deep:#8A3A6E; --duo-berry:#A53A82; --duo-berry-deep:#6E2856; --duo-blush:#2E2229;
-    --dk-fill:#C75BA0; --dk-fill-deep:#A53A82; --dk-ink:#D77FB8; --dk-surf:#2C1A26; --dk-surf-2:#3A2230;
+    --dk-fill:#C75BA0; --dk-fill-deep:#A53A82; --dk-ink:#D77FB8; --dk-surf:#2C1A26; --dk-surf-2:#3A2230; --dk-nav:#D77FB8;
   }
   body.ct-lime.theme-dark {
     --coral:#6E9132; --plum:#8AAE52;
@@ -7073,7 +7933,7 @@ body.calm-motion .talk-wave i { height: 10px; }
     --grad-coral:#4A6320; --grad-warm:#41571C; --grad-berry:#1A1F12;
     --shadow-glow:0 0 0 4px rgba(110,145,50,.18), 0 10px 28px -10px rgba(110,145,50,.4);
     --duo-coral:#4A6320; --duo-coral-deep:#334816; --duo-rose:#5C7A26; --duo-rose-deep:#415C1A; --duo-berry:#4A6320; --duo-berry-deep:#2C3F14; --duo-blush:#25291C;
-    --dk-fill:#6E9132; --dk-fill-deep:#4A6320; --dk-ink:#8AAE52; --dk-surf:#1F261A; --dk-surf-2:#2A3420;
+    --dk-fill:#6E9132; --dk-fill-deep:#4A6320; --dk-ink:#8AAE52; --dk-surf:#1F261A; --dk-surf-2:#2A3420; --dk-nav:#8AAE52;
   }
   body.ct-sky.theme-dark {
     --coral:#4892D0; --plum:#6FAEE0;
@@ -7081,7 +7941,7 @@ body.calm-motion .talk-wave i { height: 10px; }
     --grad-coral:#1E6FB4; --grad-warm:#1A609E; --grad-berry:#15283A;
     --shadow-glow:0 0 0 4px rgba(72,146,208,.18), 0 10px 28px -10px rgba(72,146,208,.4);
     --duo-coral:#1E6FB4; --duo-coral-deep:#16558C; --duo-rose:#2974AE; --duo-rose-deep:#1E6298; --duo-berry:#1E6FB4; --duo-berry-deep:#184C7E; --duo-blush:#1E2A36;
-    --dk-fill:#4892D0; --dk-fill-deep:#1E6FB4; --dk-ink:#6FAEE0; --dk-surf:#1B2A3A; --dk-surf-2:#243A52;
+    --dk-fill:#4892D0; --dk-fill-deep:#1E6FB4; --dk-ink:#6FAEE0; --dk-surf:#1B2A3A; --dk-surf-2:#243A52; --dk-nav:#6FAEE0;
   }
   body.ct-mono.theme-dark {
     --coral:#8E8E8E; --plum:#ABABAB; --sage:#B8B8B8; --gold:#B8B8B8; --gold-ink:#D0D0D0;
@@ -7089,8 +7949,102 @@ body.calm-motion .talk-wave i { height: 10px; }
     --grad-coral:#5A5A5A; --grad-warm:#4E4E4E; --grad-berry:#141414;
     --shadow-glow:0 0 0 4px rgba(142,142,142,.18), 0 10px 28px -10px rgba(142,142,142,.4);
     --duo-coral:#5A5A5A; --duo-coral-deep:#3A3A3A; --duo-rose:#6E6E6E; --duo-rose-deep:#4A4A4A; --duo-berry:#5A5A5A; --duo-berry-deep:#333333; --duo-blush:#262626;
-    --dk-fill:#8E8E8E; --dk-fill-deep:#5A5A5A; --dk-ink:#ABABAB; --dk-surf:#242424; --dk-surf-2:#2E2E2E;
+    --dk-fill:#8E8E8E; --dk-fill-deep:#5A5A5A; --dk-ink:#ABABAB; --dk-surf:#242424; --dk-surf-2:#2E2E2E; --dk-nav:#ABABAB;
   }
+  /* Корея в тёмной: поверхности — ночной тёмно-синий (не графит); выбор/ссылки/переключатели — синие,
+     главные кнопки и надзаголовки — красный флага (светлый красный выглядел бы розовым, поэтому
+     светлый акцент-текст — голубой). */
+  body.ct-korea.theme-dark {
+    --cream:#101728; --linen:#0D1322; --paper:#141B2C; --card:#172033; --grad-cream:#141B2C;
+    --coral:#5B8DEF; --plum:#F04A57;
+    --accent-rgb:79,124,224; --rose:#34497A; --rose-rgb:120,150,215; --petal:#24345C; --petal-rgb:52,73,122; --blush:#1A2544;
+    --grad-coral:#B3122C; --grad-warm:#1F4FA0; --grad-berry:#0B1631;
+    --shadow-glow:0 0 0 4px rgba(91,141,239,.18), 0 10px 28px -10px rgba(91,141,239,.4);
+    --duo-coral:#B3122C; --duo-coral-deep:#7E0C1F; --duo-rose:#2456B0; --duo-rose-deep:#173C80; --duo-berry:#1F4FA0; --duo-berry-deep:#143877;
+    --duo-blush:#1A2544; --duo-cream:#101728; --duo-paper:#141B2C;
+    --dk-fill:#5B8DEF; --dk-fill-deep:#2456B0; --dk-ink:#8DB2F7; --dk-surf:#14244A; --dk-surf-2:#1B2F5E; --dk-nav:#8DB2F7;
+  }
+  /* Огонь в тёмной: поверхности — общий нейтральный уголь тёмной темы (не коричневый), всё цветное —
+     яркое пламя и янтарь. --grad-coral здесь ГРАДИЕНТ (у других тёмных — сплошной цвет), поэтому
+     места, где он стоит точкой градиента (бейдж «Игра дня», таймер), перекрыты в блоке «ОГОНЬ: ПЛАМЯ».
+     Приподнятые плитки (--dk-surf/--dk-surf-2) — тоже нейтральный уголь, «огонь» на них — отсвет пламени
+     из угла (блок «ОГОНЬ: ПЛАМЯ»): тёмно-оранжевая заливка выглядела бурой.
+     Контраст: --coral 5.1:1 на карточке (белый на нём 3.3:1), янтарь --plum/--dk-ink 9.6:1,
+     белый на --duo-coral 4.6:1, на --dk-fill-deep 5.4:1. */
+  body.ct-fire.theme-dark {
+    --linen:#120F0E;
+    --coral:#F25C14; --plum:#FFB347;
+    --accent-rgb:242,92,20; --rose:#6E2C24; --rose-rgb:255,140,90; --petal:#47201C; --petal-rgb:110,44,36; --blush:#2B1B1A;
+    --grad-coral:linear-gradient(135deg,#C81E0F 0%,#D9300C 50%,#E8480C 100%);
+    --grad-warm:linear-gradient(140deg,#E2400C 0%,#9A1C0A 100%);
+    --grad-berry:linear-gradient(150deg,#2E1310 0%,#120D0C 100%);
+    --shadow-glow:0 0 0 4px rgba(242,92,20,.20), 0 10px 28px -10px rgba(242,92,20,.5);
+    --duo-coral:#D93C0B; --duo-coral-deep:#8E2206; --duo-rose:#E2400C; --duo-rose-deep:#A82E08; --duo-berry:#C81E0F; --duo-berry-deep:#7A1408;
+    --duo-blush:#2B1B1A;
+    --dk-fill:#F25C14; --dk-fill-deep:#C8300C; --dk-ink:#FFB347; --dk-surf:#1F1C1B; --dk-surf-2:#282423; --dk-nav:#FFB347;
+  }
+  /* Пунктир пути уроков (app.js, stroke:var(--path-dash, #F2A6AE)): без свотча — розовый Madie,
+     в цветовых темах — пастель темы, в их тёмных версиях — светлый акцент. */
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire) { --path-dash: var(--rose); }
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark { --path-dash: var(--plum); }
+  /* ── Зачистка «застрявшего» розового в цветовых темах (07.12.2026). Эти поверхности заданы
+     литералами палитры Madie и не перекрашивались свотчем. Светлые — только без тёмного режима
+     (у тёмного свои правила); «Ч/б» для hero и placeholder имеет собственные серые оверрайды. ── */
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire):not(.theme-dark) .sidenav {
+    background: linear-gradient(180deg, var(--cream), rgba(var(--petal-rgb),.45));
+  }
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-korea,.ct-fire):not(.theme-dark) .hero {
+    background: linear-gradient(170deg, var(--cream) 0%, var(--blush) 55%, var(--rose) 130%) !important;
+  }
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-korea,.ct-fire):not(.theme-dark) .placeholder-img {
+    background: repeating-linear-gradient(135deg, var(--blush) 0 8px, var(--cream) 8px 16px);
+  }
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire):not(.theme-dark) .ko-quote {
+    background: linear-gradient(135deg, rgba(var(--petal-rgb),.6), rgba(var(--petal-rgb),.25));
+  }
+  /* Статус «ошибка/пропуск» в тёмной у Madie — розово-красный (#E08896), в других темах он
+     читался как забытый розовый. В цветовых темах — чистый красный (текст 7:1 на карточке). */
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark {
+    --bad-ink:#FF8A80; --bad-bg:rgba(255,110,100,.14); --bad-line:#D9534F;
+  }
+  /* Полоса «неверно» в разборе экзамена — литерал #d98b95 (розовый) → красный статуса темы */
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .exam-rev.no { border-left-color: var(--bad-line); }
+  /* Плитка «Словарь-переводчик» в Профиле (index.html, var(--dict-ico-bg, розовый Madie)) */
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire) { --dict-ico-bg: var(--grad-coral); }
+  /* Акцентная карточка «Подкасты» в Самообучении: литерал coral→plum Madie → токены темы */
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire):not(.theme-dark) .topik-menu-card--accent {
+    background: linear-gradient(135deg, var(--coral) 0%, var(--plum) 100%); box-shadow: 0 12px 24px -12px rgba(var(--accent-rgb),.55);
+  }
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire):not(.theme-dark) .topik-menu-card--accent:hover { box-shadow: 0 16px 28px -12px rgba(var(--accent-rgb),.65); }
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .topik-menu-card--accent {
+    background: linear-gradient(135deg, var(--dk-fill-deep) 0%, var(--dk-surf-2) 100%);
+  }
+  /* Текст и ссылки «Разговора с Комдори», подкастов и статей в тёмной заданы розоватыми литералами Madie
+     (#C9B9BE, #E58A9C, рамка #CD6379) — в темах берём токены. Фоны и рамки — в блоке «ГРАФИТ → ТОКЕНЫ» в конце файла. */
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-tr,
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-ru,
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .pod-sub,
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .pod-by,
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .pod-foot { color: var(--soft); }
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .pod-yt { color: var(--dk-ink); }
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .art-link:hover { border-color: var(--coral); }
+  /* Окно видео подкаста: почти чёрный с розовым оттенком (#1B1416) → нейтральный, в «Корее» тёмной — ночной синий */
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire) .pod-media { background: #141518; }
+  body.ct-korea.theme-dark .pod-media { background: var(--linen); }
+  /* «Мои» пузыри диалога в тёмной: вместо тёмно-розового — глубокий акцент темы (белый ≥5:1) */
+  body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .dlg-row.b .dlg-bubble {
+    background: linear-gradient(135deg, var(--dk-surf-2), var(--dk-fill-deep));
+  }
+  /* Лепестки сакуры (эмодзи 🌸) в мужских темах перекрашиваем фильтром: в «Корее» — синие,
+     в «Огне» — оранжевые. Розовые цветы на синем и в пламени выглядели «забытым» розовым. */
+  /* Только фоновые лепестки (#ambient-petals): лепестки заставки #intro — брендовый замок, всегда розовые. */
+  body.ct-korea #ambient-petals .petal { filter: hue-rotate(-125deg) saturate(1.2); }
+  body.ct-fire #ambient-petals .petal { filter: hue-rotate(45deg) saturate(1.4); }
+  /* Крупные цветы пути: фильтр у них и так есть (тень), добавляем поворот оттенка в тот же фильтр.
+     Мелкие (.sm) стоят без фильтра ради нагрева телефона — в этих темах их просто не показываем. */
+  body.ct-korea .path-deco.sakura { filter: hue-rotate(-125deg) saturate(1.2) drop-shadow(0 4px 8px rgba(var(--accent-rgb),.28)); }
+  body.ct-fire .path-deco.sakura { filter: hue-rotate(45deg) saturate(1.4) drop-shadow(0 4px 8px rgba(var(--accent-rgb),.28)); }
+  body:is(.ct-korea,.ct-fire) .path-deco.sakura.sm { display: none; }
   body.theme-dark, body.theme-dark .app-shell { background: var(--linen); color: var(--ink); }
   body.theme-dark .card,
   body.theme-dark .modal-card,
@@ -7217,6 +8171,9 @@ body.calm-motion .talk-wave i { height: 10px; }
   body.theme-dark .feed-card-night { background: #1E2026 !important; border-color: #121212 !important; box-shadow: 0 var(--duo-lip) 0 #121212 !important; }
   body.theme-dark .feed-card-dark { background: #2E3A52 !important; border-color: #26304A !important; box-shadow: 0 var(--duo-lip) 0 #26304A !important; }
   body.theme-dark .placeholder-img { background: #1B1C1F; }
+  /* Карточка «Повторить сегодня» (app.js, .srs-due-card): инлайн-градиент уходил в белый rgba(255,255,255,.7),
+     в тёмной это светлая плашка со светлым текстом. Золотистый тинт → поверхность карточки темы. */
+  body.theme-dark .srs-due-card { background: linear-gradient(135deg, rgba(201,165,92,.14), var(--paper)) !important; }
   body.theme-dark .lesson-tile.locked { background: #18191C !important; border-color: #2B2F39 !important; box-shadow: 0 var(--duo-lip) 0 #2B2F39 !important; }
   body.theme-dark .hangul-key.vow-active { background: #3A455C; }
   body.theme-dark .ach-skeleton { background: #222631; }
@@ -8762,6 +9719,7 @@ html.km-land #screen-home .page-head { padding-top: 12px !important; padding-bot
 html.km-land #screen-home .page-head .display.ko { font-size: 42px !important; }
 html.km-land #screen-home .page-head > div > div:first-child > div[style*="font-size: 18px"] { font-size: 16px !important; }
 html.km-land #home-greet-avatar.home-greet-avatar { width: 68px; height: 68px; }
+html.km-land #home-greet-avatar.home-greet-avatar:not(.photo-zoom) { --hga-r: 31px; --hga-up: 24px; }
 /* Кнопка тура 🧭 на пузыре мишки — 27px и в портрете; невидимо расширяем зону нажатия до ~41px */
 html.km-land #bear-guide-slot .bear-tour-btn::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
 /* Статьи о Корее: в альбоме две колонки и на узких телефонах (с 768px — три, как было) */
@@ -9144,6 +10102,38 @@ html.km-land #screen-lessons .lessons-bento .be-topik .topik-entry-sub,
 html.km-land #screen-lessons .lessons-bento .be-write .topik-entry-sub,
 html.km-land #screen-lessons .lessons-bento .be-book .topik-entry-sub { white-space: normal; line-height: 1.3; }
 html.km-land #screen-lessons #module-switcher-slot { padding-top: 14px !important; }
+/* Плитки v7 (07.12.2026) лёжа: экран низкий, поэтому сцены мельче; строки (ИИ, ТОПИК, Письмо, Учебник) — сцена слева,
+   три трети (Самостоятельное, Углублённый, Чтение) — одинаково: сцена сверху, заголовок, подпись и кружок
+   (высокая сцена «Самостоятельного» и «Начать обучение» здесь не нужны — плитка не тянется на два ряда). */
+html.km-land #screen-lessons .lessons-bento > .topik-entry:is(.be-ai, .be-topik, .be-write, .be-book) { --k: .056px; padding: 8px 14px 8px 8px; min-height: 84px; column-gap: 12px; }
+html.km-land #screen-lessons .lessons-bento > .topik-entry:is(.be-ai, .be-topik, .be-write, .be-book) .lt-art { margin-bottom: -8px; }
+html.km-land #screen-lessons .lessons-bento > .topik-entry:is(.be-ai, .be-topik, .be-write, .be-book) .lt-go { width: 32px; height: 32px; }
+html.km-land #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) {
+  --k: .05px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr;
+  grid-template-areas: "art art" "title title" "sub go";
+  align-items: start; row-gap: 4px; column-gap: 8px; padding: 8px 12px 10px;
+}
+html.km-land #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) .topik-entry-text { display: contents; }
+html.km-land #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) .lt-art { grid-area: art; justify-self: center; margin: 0 0 2px; }
+html.km-land #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) .lt-art img { width: min(calc(var(--cw) * var(--k)), 100%); max-width: none; }
+html.km-land #screen-lessons .lessons-bento > .topik-entry.topik-entry-half.be-self .lt-art .lt-wide { display: block; }
+html.km-land #screen-lessons .lessons-bento > .topik-entry.topik-entry-half.be-self .lt-art .lt-tall { display: none; }
+html.km-land #screen-lessons .lessons-bento > .topik-entry.topik-entry-half.be-self .lt-art::before { width: 118%; aspect-ratio: 1.25; }
+html.km-land #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) .topik-entry-title { grid-area: title; font-size: 14px; line-height: 1.2; margin-top: 2px; }
+html.km-land #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) .topik-entry-sub { grid-area: sub; font-size: 10.5px; align-self: end; }
+html.km-land #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) .lt-go { display: flex; grid-area: go; width: 28px; height: 28px; font-size: 11px; align-self: end; }
+html.km-land #screen-lessons .lessons-bento > .topik-entry.topik-entry-half.be-self .lt-cta { display: none; }
+/* узкий телефон лёжа (568–659 px: iPhone SE, старые Android): в паре строке остаётся ~50 px на текст —
+   строки на всю ширину, у третей заголовок чуть мельче («Самостоятельное» иначе шире плитки) */
+@media (max-width: 659.98px) {
+  html.km-land #screen-lessons .lessons-bento .be-ai,
+  html.km-land #screen-lessons .lessons-bento .be-topik,
+  html.km-land #screen-lessons .lessons-bento .be-write,
+  html.km-land #screen-lessons .lessons-bento .be-book { grid-column: span 6; }
+  html.km-land #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) { padding: 8px 10px 10px; }
+  html.km-land #screen-lessons .lessons-bento > .topik-entry.topik-entry-half:is(.be-self, .be-deep, .be-reading) .topik-entry-title { font-size: 13px; }
+}
 
 /* ═══ Повтор пройденного урока / урок от Мади (окна с .hangul-display) ═══
    Слева — слово крупно с кнопками звука, справа — словарь и кнопки. */
@@ -9188,11 +10178,10 @@ html.km-land #lesson-complete-page .lesson-complete-inner > :nth-child(9) { grid
 html.km-land #lesson-complete-page .lesson-complete-inner > :nth-child(10) { grid-row: 10; }
 html.km-land #lesson-complete-page .lesson-complete-inner > :nth-child(11) { grid-row: 11; }
 html.km-land #lesson-complete-page .lesson-complete-inner > :nth-child(12) { grid-row: 12; }
-/* мишка: общие кадры анимации сдвигают картинку на translateX(-50%) (они для мишки
-   с left:50%) — компенсируем: левый край на середине колонки */
+/* мишка: у него свои кадры анимации без сдвига (07.12.2026) — просто по центру колонки */
 html.km-land #lesson-complete-page .lesson-complete-bear-big {
-  grid-column: 1; grid-row: 1 / 22; align-self: center; justify-self: start;
-  width: auto; max-width: 100%; height: min(250px, 64vh); margin: 0 0 0 50%;
+  grid-column: 1; grid-row: 1 / 22; align-self: center; justify-self: center;
+  width: auto; max-width: 100%; height: min(250px, 64vh); margin: 0;
 }
 /* «Дальше» прилипает к низу; под неё зарезервирован последний ряд сетки */
 html.km-land #lesson-complete-page::after { content: ""; grid-column: 2; grid-row: 21; height: 64px; }
@@ -9306,76 +10295,24 @@ html.km-land #sonbae-modal .modal-card > div.chip { margin-left: 0 !important; }
    Общая оболочка .game-page / .game-page-card для остальных игр не меняется.
    Всё — только под html.km-land. */
 
-/* ═══ 1. Экран «Игры» ═══ */
-/* меньше пустоты сверху: отступ контента + верхнее поле карточки «Разговор с Комдори» */
+/* ═══ 1. Экран «Игры» ═══
+   С 08.12.2026 карточки — бенто «Игр v3» (блок «Экран «Игры» v3» выше, общий для всех ширин); здесь только плотнее. */
+/* меньше пустоты сверху */
 html.km-land #screen-games > div[style*="padding: 20px"] { padding: 14px 20px 6px !important; }
-html.km-land #screen-games > div[style*="padding: 20px"] > .topik-exam-card:first-child { margin-top: 0; }
 /* «Хардкор 🔥» (после 3 модулей и у Мади) — в одну строку с выбором источника слов */
-html.km-land #screen-games div:has(> #hardcore-toggle-slot) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+html.km-land #screen-games div:has(> #hardcore-toggle-slot) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px !important; }
 html.km-land #screen-games #hardcore-toggle-slot .wt-chip { margin-top: 0 !important; min-height: 40px !important; }
-/* баннеры «Разговор с Комдори» и «TOPIK-тренажёры» ниже (72→58px), отступы между блоками
-   меньше — первые карточки игр видны уже на первом экране */
-html.km-land #screen-games .topik-exam-card { padding-top: 10px; padding-bottom: 10px; }
-html.km-land #screen-games > div[style*="padding: 20px"] > .topik-exam-card:first-child { margin-bottom: 12px !important; }
-html.km-land #screen-games div:has(> #hardcore-toggle-slot) { margin-bottom: 10px !important; }
-/* Сетка карточек: все карточки — горизонтальные (иконка слева, текст справа, подвал снизу —
-   как «широкие» в портрете), одинаковые, по 3 в ряд (4 на ≥1000px, 2 на <700px).
-   В портрете «бенто» из широких и квадратных; лёжа квадратные были бы высотой в пол-экрана. */
-html.km-land #screen-games .games-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin-bottom: 14px;
-}
-@media (min-width: 1000px) {
-  html.km-land #screen-games .games-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-@media (max-width: 699.98px) {
-  html.km-land #screen-games .games-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-html.km-land #screen-games .games-grid > .game-card-v2 {
-  grid-column: auto;
-  display: grid;
-  grid-template-columns: 50px minmax(0, 1fr);
-  grid-template-rows: auto auto 1fr auto;
-  grid-template-areas: "icon title" "icon ko" "icon sub" "foot foot";
-  column-gap: 11px;
-  align-items: start;
-  text-align: left;
-  padding: 11px 12px 9px;
-}
-html.km-land #screen-games .games-grid > .game-card-v2 .gcv-icon { grid-area: icon; width: 50px; height: 50px; margin: 1px 0 0; align-self: start; }
-html.km-land #screen-games .games-grid > .game-card-v2 .gcv-emoji-icon { border-radius: 15px; font-size: 26px; }
-html.km-land #screen-games .games-grid > .game-card-v2 .gcv-emoji-icon.gcv-svg svg { width: 50%; height: 50%; }
-/* справа от заголовка — место под ⭐ (кружок 30px в правом верхнем углу) */
-html.km-land #screen-games .games-grid > .game-card-v2 .gcv-title { grid-area: title; font-size: 14px; padding-right: 24px; align-self: start; }
-html.km-land #screen-games .games-grid > .game-card-v2 .gcv-ko { grid-area: ko; }
-html.km-land #screen-games .games-grid > .game-card-v2 .gcv-sub { grid-area: sub; min-height: 0; margin-top: 3px; font-size: 11.5px; }
-html.km-land #screen-games .games-grid > .game-card-v2 .gcv-foot { grid-area: foot; margin-top: 8px; padding-top: 7px; align-self: end; }
-/* флажки «Новинка/Рекомендуем» и «Игра дня» — ярлычком на верхней кромке, не поверх
-   иконки/заголовка; ⭐ тогда остаётся справа, как у всех карточек */
-html.km-land #screen-games .games-grid > .game-card-v2 .gcv-flag { top: -8px; right: 44px; }
-html.km-land #screen-games .games-grid > .game-card-v2 .gcv-of-day-badge { top: -8px; left: 12px; }
-html.km-land #screen-games .games-grid > .game-card-v2:has(.gcv-flag) .gcv-fav-btn { left: auto; right: 8px; }
-/* K-Pop: горизонтальная карточка (иконка слева, текст справа) вместо высокой колонки */
-html.km-land #screen-games .game-card-kpop {
-  display: grid;
-  grid-template-columns: 76px 1fr;
-  grid-template-areas: "icon title" "icon ko" "icon sub" "foot foot";
-  column-gap: 16px; align-items: center; text-align: left;
-  padding: 14px 18px 12px;
-}
-html.km-land #screen-games .game-card-kpop .gcv-icon { grid-area: icon; width: 76px !important; height: 76px !important; margin-bottom: 0; }
-html.km-land #screen-games .game-card-kpop .gcv-icon svg { width: 38px; height: 38px; }
-html.km-land #screen-games .game-card-kpop .gcv-title { grid-area: title; align-self: end; }
-html.km-land #screen-games .game-card-kpop .gcv-ko { grid-area: ko; }
-html.km-land #screen-games .game-card-kpop .gcv-sub { grid-area: sub; align-self: start; }
-html.km-land #screen-games .game-card-kpop .gcv-foot { grid-area: foot; }
-/* K-Pop в «Избранном» — обычная карточка сетки: иконка (inline 96px) того же размера, что у всех */
-html.km-land #screen-games .games-grid > .game-card-kpop .gcv-icon { width: 50px !important; height: 50px !important; }
-/* ПК-правило ≥1024px растягивает K-Pop на 3 колонки (span 3) — телефоны с мелким масштабом шире 1024 лёжа */
-html.km-land #screen-games .games-grid > [data-game-key="kpop"] { grid-column: auto !important; }
-html.km-land #screen-games .games-grid > .game-card-kpop .gcv-icon > div { border-radius: 15px !important; }
-html.km-land #screen-games .games-grid > .game-card-kpop .gcv-icon svg { width: 26px; height: 26px; }
+/* «Разговор с Комдори» и TOPIK-тренажёры — в ряд и ниже: первые игры видны уже на первом экране */
+html.km-land #screen-games .games-hero { gap: 8px; margin-bottom: 12px; }
+html.km-land #screen-games .gh-card { min-height: 64px; padding-top: 6px; padding-bottom: 6px; column-gap: 10px; }
+html.km-land #screen-games .gh-art { height: 62px; margin-bottom: -6px; }
+html.km-land #screen-games .gh-ico { width: 44px; height: 44px; border-radius: 14px; }
+html.km-land #screen-games .gh-ico svg { width: 24px; height: 24px; }
+html.km-land #screen-games .gh-t { font-size: 15px; }
+html.km-land #screen-games .gh-s { -webkit-line-clamp: 1; line-clamp: 1; }
+/* колонки — те же container queries, что стоя (568–640 px лёжа: 2 колонки, 740+ — 3); --gg — зазор, от него считаются ширины */
+html.km-land #screen-games .games-grid { --gg: 8px; margin-bottom: 14px; }
+html.km-land #screen-games .game-card-v2 { min-height: 60px; padding-top: 8px; padding-bottom: 8px; }
 /* Уровень в шапке: правило «ниже 720px прячем чипы» рассчитано на приложение шириной 440px,
    а лёжа шапка во всю ширину — место для чипа есть */
 html.km-land #screen-games #games-level { display: inline-flex !important; }
@@ -9559,6 +10496,29 @@ html.km-land #game-modal .game-page-card:has(> #pt-why) > div[style*="display:gr
 html.km-land #game-modal .game-page-card:has(> #pt-why) > #pt-why { grid-column: 2; grid-row: 6; margin-top: 10px !important; }
 html.km-land #game-modal .game-page-card:has(> #pt-why) > .quiz-next-btn { grid-row: 7; }
 
+/* ═══ 3б. K-Pop Fill 2.0: строка и разбор — слева, варианты — справа ═══
+   Разметка своя (.kp-stage), общие правила квизов выше её не трогают: обработчик — kpopPick. */
+html.km-land #game-modal .game-page-card:has(> .kp-stage) { max-width: 980px; }
+html.km-land #game-modal .game-page-card:has(> .kp-stage) > div:first-child { margin-bottom: 6px !important; }
+html.km-land #game-modal .game-page-card:has(> .kp-stage) > div[style*="gap:4px; margin-bottom:18px"] { margin-bottom: 10px !important; }
+html.km-land #game-modal .kp-stage {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "q o" "a h"; grid-template-rows: auto 1fr;
+  column-gap: clamp(18px, 3.6vw, 40px); align-items: start;
+}
+html.km-land #game-modal .kp-stage > .kp-card { grid-area: q; margin-bottom: 0; }
+html.km-land #game-modal .kp-stage > .kp-opts { grid-area: o; }
+html.km-land #game-modal .kp-stage > #kp-after { grid-area: a; }
+html.km-land #game-modal .kp-stage > .kp-hint { grid-area: h; margin-top: 12px; }
+/* после ответа лёжа: проверенные варианты уходят, разбор встаёт на их место справа; слева — строка со словом */
+html.km-land #game-modal .kp-stage.is-answered > .kp-opts,
+html.km-land #game-modal .kp-stage.is-answered > .kp-hint { display: none; }
+html.km-land #game-modal .kp-stage.is-answered > #kp-after { grid-area: o; }
+html.km-land #game-modal .kp-stage > #kp-after .kp-after { margin-top: 0; }
+/* лобби лёжа: «Начать игру» не липнет к низу — на низком экране полоса закрывала бы половину настроек */
+html.km-land #game-modal .kp-go { position: static; }
+html.km-land #game-modal .kp-stage .kp-opt { min-height: clamp(48px, calc(20vh - 8px), 72px); min-height: clamp(48px, calc(20dvh - 8px), 72px); }
+
 /* ═══ 4. Память: доска 8×2 (на узких 4×4) во всю ширину и по высоте окна ═══ */
 /* дети: шапка, полоска, доска, подсказка; распорки (3 и 6) ставят доску по центру под шапкой */
 html.km-land #game-modal .game-page-card:has(> .mem-grid) {
@@ -9648,24 +10608,24 @@ html.km-land #game-modal .game-page-card:has(> .wo-built) > .wo-built { padding:
 /* ═══ 7. Финиш этих игр (общий gameFinish): итог слева, счёт и кнопки справа ═══
    Две колонки текста (multicol) с разрывом перед плашками счёта — сколько бы строк ни было
    слева (рекорд, «игра дня», прошлый результат), правая колонка начинается с плашек. */
-html.km-land #game-modal .game-page-card:has(> div > button:is([onclick="startMatch()"], [onclick="startMemory()"], [onclick="replayMemoryCustom()"], [onclick="startListen()"], [onclick="replayListenCustom()"], [onclick="startSentence()"], [onclick="startTranslate()"], [onclick="replayTranslateCustom()"], [onclick="startWordOrder()"], [onclick="startNumbers()"], [onclick="startParticles()"], [onclick="startKpop()"])) {
+html.km-land #game-modal .game-page-card:has(> div > button:is([onclick="startMatch()"], [onclick="startMemory()"], [onclick="replayMemoryCustom()"], [onclick="startListen()"], [onclick="replayListenCustom()"], [onclick="startSentence()"], [onclick="startTranslate()"], [onclick="replayTranslateCustom()"], [onclick="startWordOrder()"], [onclick="startNumbers()"], [onclick="startParticles()"], [onclick="startKpop()"], [onclick="kpopPlay()"])) {
   max-width: 860px;
 }
-html.km-land #game-modal .game-page-card > div:has(> button:is([onclick="startMatch()"], [onclick="startMemory()"], [onclick="replayMemoryCustom()"], [onclick="startListen()"], [onclick="replayListenCustom()"], [onclick="startSentence()"], [onclick="startTranslate()"], [onclick="replayTranslateCustom()"], [onclick="startWordOrder()"], [onclick="startNumbers()"], [onclick="startParticles()"], [onclick="startKpop()"])) {
+html.km-land #game-modal .game-page-card > div:has(> button:is([onclick="startMatch()"], [onclick="startMemory()"], [onclick="replayMemoryCustom()"], [onclick="startListen()"], [onclick="replayListenCustom()"], [onclick="startSentence()"], [onclick="startTranslate()"], [onclick="replayTranslateCustom()"], [onclick="startWordOrder()"], [onclick="startNumbers()"], [onclick="startParticles()"], [onclick="startKpop()"], [onclick="kpopPlay()"])) {
   columns: 2;
   column-gap: clamp(20px, 4.5vw, 48px);
   padding: 2px 0 0 !important;
 }
-html.km-land #game-modal .game-page-card > div:has(> button:is([onclick="startMatch()"], [onclick="startMemory()"], [onclick="replayMemoryCustom()"], [onclick="startListen()"], [onclick="replayListenCustom()"], [onclick="startSentence()"], [onclick="startTranslate()"], [onclick="replayTranslateCustom()"], [onclick="startWordOrder()"], [onclick="startNumbers()"], [onclick="startParticles()"], [onclick="startKpop()"])) > * {
+html.km-land #game-modal .game-page-card > div:has(> button:is([onclick="startMatch()"], [onclick="startMemory()"], [onclick="replayMemoryCustom()"], [onclick="startListen()"], [onclick="replayListenCustom()"], [onclick="startSentence()"], [onclick="startTranslate()"], [onclick="replayTranslateCustom()"], [onclick="startWordOrder()"], [onclick="startNumbers()"], [onclick="startParticles()"], [onclick="startKpop()"], [onclick="kpopPlay()"])) > * {
   break-inside: avoid;
 }
-html.km-land #game-modal .game-page-card > div:has(> button:is([onclick="startMatch()"], [onclick="startMemory()"], [onclick="replayMemoryCustom()"], [onclick="startListen()"], [onclick="replayListenCustom()"], [onclick="startSentence()"], [onclick="startTranslate()"], [onclick="replayTranslateCustom()"], [onclick="startWordOrder()"], [onclick="startNumbers()"], [onclick="startParticles()"], [onclick="startKpop()"])) > div:first-child {
+html.km-land #game-modal .game-page-card > div:has(> button:is([onclick="startMatch()"], [onclick="startMemory()"], [onclick="replayMemoryCustom()"], [onclick="startListen()"], [onclick="replayListenCustom()"], [onclick="startSentence()"], [onclick="startTranslate()"], [onclick="replayTranslateCustom()"], [onclick="startWordOrder()"], [onclick="startNumbers()"], [onclick="startParticles()"], [onclick="startKpop()"], [onclick="kpopPlay()"])) > div:first-child {
   font-size: 44px !important; line-height: 1.1;
 }
-html.km-land #game-modal .game-page-card > div:has(> button:is([onclick="startMatch()"], [onclick="startMemory()"], [onclick="replayMemoryCustom()"], [onclick="startListen()"], [onclick="replayListenCustom()"], [onclick="startSentence()"], [onclick="startTranslate()"], [onclick="replayTranslateCustom()"], [onclick="startWordOrder()"], [onclick="startNumbers()"], [onclick="startParticles()"], [onclick="startKpop()"])) > .ko-quote {
+html.km-land #game-modal .game-page-card > div:has(> button:is([onclick="startMatch()"], [onclick="startMemory()"], [onclick="replayMemoryCustom()"], [onclick="startListen()"], [onclick="replayListenCustom()"], [onclick="startSentence()"], [onclick="startTranslate()"], [onclick="replayTranslateCustom()"], [onclick="startWordOrder()"], [onclick="startNumbers()"], [onclick="startParticles()"], [onclick="startKpop()"], [onclick="kpopPlay()"])) > .ko-quote {
   margin-top: 12px !important;
 }
-html.km-land #game-modal .game-page-card > div:has(> button:is([onclick="startMatch()"], [onclick="startMemory()"], [onclick="replayMemoryCustom()"], [onclick="startListen()"], [onclick="replayListenCustom()"], [onclick="startSentence()"], [onclick="startTranslate()"], [onclick="replayTranslateCustom()"], [onclick="startWordOrder()"], [onclick="startNumbers()"], [onclick="startParticles()"], [onclick="startKpop()"])) > div[style*="repeat(3,1fr)"] {
+html.km-land #game-modal .game-page-card > div:has(> button:is([onclick="startMatch()"], [onclick="startMemory()"], [onclick="replayMemoryCustom()"], [onclick="startListen()"], [onclick="replayListenCustom()"], [onclick="startSentence()"], [onclick="startTranslate()"], [onclick="replayTranslateCustom()"], [onclick="startWordOrder()"], [onclick="startNumbers()"], [onclick="startParticles()"], [onclick="startKpop()"], [onclick="kpopPlay()"])) > div[style*="repeat(3,1fr)"] {
   break-before: column;
   margin-top: 0 !important;
 }
@@ -9682,7 +10642,7 @@ html.km-land #mywords-game-picker .modal-card > div:first-child > div[onclick] {
   display: flex; align-items: center; justify-content: center;
 }
 /* финиш — по центру экрана по высоте (страница игры — колонка flex, margin:auto центрирует) */
-html.km-land #game-modal .game-page-card:has(> div > button:is([onclick="startMatch()"], [onclick="startMemory()"], [onclick="replayMemoryCustom()"], [onclick="startListen()"], [onclick="replayListenCustom()"], [onclick="startSentence()"], [onclick="startTranslate()"], [onclick="replayTranslateCustom()"], [onclick="startWordOrder()"], [onclick="startNumbers()"], [onclick="startParticles()"], [onclick="startKpop()"])) {
+html.km-land #game-modal .game-page-card:has(> div > button:is([onclick="startMatch()"], [onclick="startMemory()"], [onclick="replayMemoryCustom()"], [onclick="startListen()"], [onclick="replayListenCustom()"], [onclick="startSentence()"], [onclick="startTranslate()"], [onclick="replayTranslateCustom()"], [onclick="startWordOrder()"], [onclick="startNumbers()"], [onclick="startParticles()"], [onclick="startKpop()"], [onclick="kpopPlay()"])) {
   margin-top: auto; margin-bottom: auto;
 }
 
@@ -11891,3 +12851,562 @@ html.km-land #profile-admin-settings .dx-cab-desc { align-self: start; }
   html.km-land #adm-chat-rows > div[style*="display:grid"] > * { min-width: 0; }
 }
 /* ═══ /ГОРИЗОНТАЛЬНЫЙ ТЕЛЕФОН: РАЗДЕЛЫ ЭКРАНОВ ═══ */
+
+/* Уроки: строка «N из M уроков» и полоса над разделами убраны с экрана (07.12.2026, по просьбе владельца) —
+   прогресс и так виден в чипе «🌸 N%» в шапке. Визуально скрыто, но остаётся в DOM: текст читают краулеры
+   (см. комментарий в index.html) и скринридеры. */
+.lessons-progress-row {
+  position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0 !important;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+/* ═══ ОГОНЬ: ПЛАМЯ (тема ct-fire, 07.12.2026) ═══
+   Главные действия и акцентные плашки — градиентом пламени (красный → оранжевый) вместо сплошной
+   заливки, полосы прогресса — пламенем до янтаря. Стоит в конце файла: при равной специфичности
+   перебивает duo-слой и тёмную тему. Белый текст на пламени ≥3.1:1 (крупный/жирный), в основном 4–5.8:1. */
+body.ct-fire {
+  /* кнопки и плитки с короткой жирной подписью: белый 3.9–5.8:1, под подписью (середина) 4.8:1 */
+  --flame: linear-gradient(135deg, #C81E0F 0%, #D9300C 50%, #E8480C 100%);
+  /* поверхности с обычным мелким текстом (сообщения, баннер праздника): белый ≥4.5:1 по всей площади */
+  --flame-text: linear-gradient(135deg, #B81A0D 0%, #CC2A0C 55%, #DC3A0C 100%);
+  /* полосы без текста — пламя до янтаря */
+  --flame-bar: linear-gradient(90deg, #C81E0F 0%, #F05A0C 60%, #FFA42B 100%);
+}
+body.ct-fire .btn-primary,
+body.ct-fire .btn-rose,
+body.ct-fire .lesson-tile.current,
+body.ct-fire .chat-send-btn,
+body.ct-fire .auth-tab-active { background: var(--flame) !important; }
+body.ct-fire .culture-banner,
+body.ct-fire .chat-bubble.mine { background: var(--flame-text) !important; }
+body.ct-fire .progress > i { background: var(--flame-bar) !important; }
+/* В тёмной --grad-coral — градиент, а здесь он стоит точкой градиента: ставим красный пламени */
+body.ct-fire.theme-dark .god-badge,
+body.ct-fire.theme-dark .gcv-of-day-badge { background: linear-gradient(140deg, var(--duo-gold), #C8300C); }
+body.ct-fire.theme-dark .hc-timer-fill { background: linear-gradient(90deg, var(--duo-gold), #C8300C); }
+/* Тёмная: приподнятые плитки — нейтральный уголь с отсветом пламени из угла (сплошная тёмно-оранжевая
+   заливка и ровный оранжевый тинт на угле выглядят бурыми) */
+body.ct-fire.theme-dark .hero {
+  background: radial-gradient(120% 90% at 100% 0%, rgba(242,92,20,.30) 0%, transparent 60%), linear-gradient(160deg, var(--dk-surf) 0%, var(--paper) 100%) !important;
+}
+body.ct-fire.theme-dark .topik-exam-card,
+body.ct-fire.theme-dark [style*="var(--berry), var(--coral)"] {
+  background: radial-gradient(120% 140% at 100% 0%, rgba(242,92,20,.22) 0%, transparent 55%), var(--dk-surf-2) !important;
+}
+body.ct-fire.theme-dark .topik-exam-card { box-shadow: inset 0 0 0 1px rgba(242,92,20,.22), 0 14px 30px -12px rgba(0,0,0,.5); }
+body.ct-fire.theme-dark .continue-chip {
+  background: linear-gradient(90deg, rgba(242,92,20,.20) 0%, rgba(242,92,20,.04) 70%);
+}
+/* Фон приложения: зарево пламени сверху и тлеющие угли снизу (в остальных темах фон ровный).
+   Карточки остаются своего цвета — огонь только в «воздухе» за ними. */
+body.ct-fire:not(.theme-dark) .app-shell {
+  background:
+    radial-gradient(130% 55% at 50% 0%, rgba(255,150,90,.42) 0%, transparent 62%),
+    radial-gradient(100% 45% at 100% 100%, rgba(232,72,12,.12) 0%, transparent 60%),
+    var(--cream);
+}
+body.ct-fire.theme-dark,
+body.ct-fire.theme-dark .app-shell {
+  background:
+    radial-gradient(130% 50% at 50% 0%, rgba(205,38,14,.30) 0%, transparent 62%),
+    radial-gradient(100% 45% at 0% 100%, rgba(242,92,20,.12) 0%, transparent 60%),
+    var(--linen);
+}
+@media (min-width: 720px) {
+  body.ct-fire:not(.theme-dark) {
+    background:
+      radial-gradient(80% 60% at 15% 0%, rgba(255,140,70,.40), transparent 60%),
+      radial-gradient(70% 60% at 90% 100%, rgba(220,50,15,.22), transparent 60%),
+      linear-gradient(160deg, #FFF3E6 0%, #FFE6D2 100%);
+  }
+  body.ct-fire.theme-dark {
+    background:
+      radial-gradient(80% 60% at 15% 0%, rgba(205,38,14,.34), transparent 60%),
+      radial-gradient(70% 60% at 90% 100%, rgba(242,92,20,.20), transparent 60%),
+      #0E0B0A;
+  }
+}
+/* ПК: шапка экрана стоит внутри .app-main с полями по 36px. За ней в «Огне» зарево, и сплошная шапка
+   выглядела обрезанной плашкой, не доходящей до краёв. Фон шапки — тот же градиент, что у оболочки,
+   и оба привязаны к окну (fixed): слои рисуют одно и то же зарево, и шапка сливается с фоном.
+   Оболочка на ПК не прокручивается (скролл внутри .app-main), поэтому fixed здесь ничего не стоит. */
+@media (min-width: 1024px), (min-width: 900px) and (pointer: coarse) and (min-device-width: 600px) and (min-device-height: 600px) {
+  body.ct-fire .app-shell { background-attachment: fixed, fixed, scroll !important; }
+  body.ct-fire:not(.theme-dark) .topbar {
+    background:
+      radial-gradient(130% 55% at 50% 0%, rgba(255,150,90,.42) 0%, transparent 62%),
+      radial-gradient(100% 45% at 100% 100%, rgba(232,72,12,.12) 0%, transparent 60%),
+      var(--cream) !important;
+    background-attachment: fixed, fixed, scroll !important;
+  }
+  body.ct-fire.theme-dark .topbar {
+    background:
+      radial-gradient(130% 50% at 50% 0%, rgba(205,38,14,.30) 0%, transparent 62%),
+      radial-gradient(100% 45% at 0% 100%, rgba(242,92,20,.12) 0%, transparent 60%),
+      var(--linen) !important;
+    background-attachment: fixed, fixed, scroll !important;
+  }
+}
+/* ═══ /ОГОНЬ: ПЛАМЯ ═══ */
+
+/* ═══ ТЕМЫ: ГРАФИТ → ТОКЕНЫ (генерируется docs/themes/gen.js) ═══ */
+/* B) Все цветовые темы в тёмной: розово-коричневые литералы Madie (#2A1F23, #3A2A30, #2C1A1E…) → токены темы. */
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-topic { border-color: var(--line); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-chip,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-seg,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-hint-kb,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-sound { background: var(--blush); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-chip.pro { background: var(--petal); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-seg-opt.on { background: var(--petal); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-cc { background: var(--blush); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-b-k,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-tool,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-notice { border-color: var(--line); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-play { background: var(--blush); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .pod-tip,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .pod-lvl { background: var(--blush); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .pod-card { border-color: var(--line); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .art-link { border-color: var(--line); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .art-link:hover { background: var(--blush); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-sum-card,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-sum-all { border-color: var(--line); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-sum-say:hover,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .talk-sum-heart:hover { background: var(--blush); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark #talk-page .talk-card { border-color: var(--line); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-entry { background: linear-gradient(135deg, var(--blush), #1E1E1E); border-color: var(--line); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-hero { background: linear-gradient(160deg, var(--blush), #1E1E1E 70%); border-color: var(--line); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-mode,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-qrow,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-drow,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-opt { border-color: var(--line); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-tabs,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-res-row,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-nudge { background: var(--blush); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-tab.on { background: var(--petal); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-av-i { background: var(--petal); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-dot { background: var(--blush); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-how,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-feed .tg-qcard { border-color: var(--line); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-chain-cur { background: linear-gradient(160deg, var(--blush), #1E1E1E 70%); border-color: var(--line); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-chain-wait,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-timer { background: var(--blush); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-chip,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-battle-score,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-bt-row { border-color: var(--line); }
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-chip:hover,
+body:is(.ct-emerald,.ct-blossom,.ct-lime,.ct-sky,.ct-mono,.ct-korea,.ct-fire).theme-dark .tg-chip:focus-visible { background: var(--blush); }
+/* A) «Корея» в тёмной: графитовые литералы (#121212, #1E1E1E, #23262E…) → ночной синий (идёт после B и побеждает). */
+body.ct-korea.theme-dark .talk-page,
+body.ct-korea.theme-dark .talk-foot { background: var(--linen); }
+body.ct-korea.theme-dark .talk-topic { background: var(--paper); border-color: var(--line); }
+body.ct-korea.theme-dark .talk-chip,
+body.ct-korea.theme-dark .talk-seg,
+body.ct-korea.theme-dark .talk-hint-kb,
+body.ct-korea.theme-dark .talk-sound { background: var(--blush); }
+body.ct-korea.theme-dark .talk-chip.pro { background: var(--petal); }
+body.ct-korea.theme-dark .talk-seg-opt.on { background: var(--petal); }
+body.ct-korea.theme-dark .talk-stop,
+body.ct-korea.theme-dark .talk-thumb { background: var(--paper); }
+body.ct-korea.theme-dark .talk-cc { background: var(--blush); }
+body.ct-korea.theme-dark .talk-b-k,
+body.ct-korea.theme-dark .talk-tool,
+body.ct-korea.theme-dark .talk-notice { background: var(--paper); border-color: var(--line); }
+body.ct-korea.theme-dark .talk-play { background: var(--blush); }
+body.ct-korea.theme-dark .auth-google { background: var(--linen) !important; }
+body.ct-korea.theme-dark #screen-lessons .lessons-bento > .topik-entry { background: linear-gradient(120deg, rgba(var(--a), .16) 0%, rgba(var(--a), .06) 100%), var(--dk-surf, var(--paper)); }
+body.ct-korea.theme-dark #screen-lessons .lessons-bento > .topik-entry.be-self { background: linear-gradient(160deg, rgba(var(--a), .18) 0%, rgba(var(--a), .06) 100%), var(--dk-surf, var(--paper)); }
+body.ct-korea.theme-dark .pod-tip,
+body.ct-korea.theme-dark .pod-lvl { background: var(--blush); }
+body.ct-korea.theme-dark .pod-card { background: var(--paper); border-color: var(--line); }
+body.ct-korea.theme-dark .sk-item { background: var(--paper) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .sk-a-ko,
+body.ct-korea.theme-dark .sk-tips { background: var(--blush) !important; }
+body.ct-korea.theme-dark .sk-a-spk { background: var(--paper) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .feed-composer,
+body.ct-korea.theme-dark .feed-card-student { background: var(--blush) !important; }
+body.ct-korea.theme-dark .composer-drop { background: var(--blush); }
+body.ct-korea.theme-dark .module-tab,
+body.ct-korea.theme-dark .dlg-ava,
+body.ct-korea.theme-dark .dlg-bubble,
+body.ct-korea.theme-dark .build-chip { background: var(--blush); }
+body.ct-korea.theme-dark .art-link { background: var(--paper); border-color: var(--line); }
+body.ct-korea.theme-dark .art-link:hover { background: var(--blush); }
+body.ct-korea.theme-dark .topbar,
+body.ct-korea.theme-dark .bottomnav,
+body.ct-korea.theme-dark .sidenav,
+body.ct-korea.theme-dark .exam-stick { background: color-mix(in srgb, var(--linen) 92%, transparent); }
+body.ct-korea.theme-dark .modal-bg { background: color-mix(in srgb, var(--linen) 80%, transparent); }
+body.ct-korea.theme-dark #onboard { background: var(--paper); }
+body.ct-korea.theme-dark .ob-art .ob-circle { background: var(--blush); }
+body.ct-korea.theme-dark .toast { background: var(--petal); }
+body.ct-korea.theme-dark .exam-top { background: color-mix(in srgb, var(--paper) 94%, transparent); }
+body.ct-korea.theme-dark .exam-audio { background: color-mix(in srgb, var(--paper) 94%, transparent); }
+body.ct-korea.theme-dark .chip { background: var(--blush); }
+body.ct-korea.theme-dark #write-wrap { background: var(--paper) !important; }
+body.ct-korea.theme-dark .focus-pill { background: var(--blush) !important; }
+body.ct-korea.theme-dark .lesson-complete-page { background: var(--paper); }
+body.ct-korea.theme-dark .topik-hero { background: var(--blush) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .td-level-btn { background: var(--blush) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .td-type,
+body.ct-korea.theme-dark .td-ex { background: var(--blush) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .td-opt { background: var(--paper) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .td-opt:not(:disabled):hover { background: var(--blush) !important; }
+body.ct-korea.theme-dark .td-explain { background: var(--blush) !important; }
+body.ct-korea.theme-dark .td-real-tag,
+body.ct-korea.theme-dark .td-ex-count { background: var(--blush) !important; }
+body.ct-korea.theme-dark .td-passage { background: var(--blush) !important; }
+body.ct-korea.theme-dark .td-sentence { background: var(--paper) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .td-insert { background: var(--blush) !important; }
+body.ct-korea.theme-dark .td-done-btn { background: var(--blush) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .rd-intro { background: var(--blush) !important; }
+body.ct-korea.theme-dark .rd-card { background: var(--paper) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .rd-card-emoji,
+body.ct-korea.theme-dark .rd-head-emoji { background: var(--blush) !important; }
+body.ct-korea.theme-dark .rd-tab,
+body.ct-korea.theme-dark .rd-toggle,
+body.ct-korea.theme-dark .rd-nav-btn { background: var(--paper) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .rd-tab.on,
+body.ct-korea.theme-dark .rd-toggle.on,
+body.ct-korea.theme-dark .rd-toggle.playing { background: var(--petal) !important; }
+body.ct-korea.theme-dark .rd-sent,
+body.ct-korea.theme-dark .rd-speak-card { background: var(--paper) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .rd-fulltext,
+body.ct-korea.theme-dark .rd-bd { background: var(--paper) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .rd-fullru { background: var(--blush) !important; }
+body.ct-korea.theme-dark .rd-fs:hover { background: var(--petal) !important; }
+body.ct-korea.theme-dark .rd-bd-spk { background: var(--blush) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .rd-sent-play { background: var(--blush) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .rd-word { background: var(--blush) !important; }
+body.ct-korea.theme-dark .rd-bd-save { background: var(--blush) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .rd-speak-play { background: var(--petal) !important; }
+body.ct-korea.theme-dark .kc-intro { background: var(--blush) !important; }
+body.ct-korea.theme-dark .kc-card,
+body.ct-korea.theme-dark .kc-gram,
+body.ct-korea.theme-dark .kc-q,
+body.ct-korea.theme-dark .kc-word,
+body.ct-korea.theme-dark .kc-tab,
+body.ct-korea.theme-dark .kc-dlg-bubble,
+body.ct-korea.theme-dark .kc-chip { background: var(--paper) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .kc-card-emoji,
+body.ct-korea.theme-dark .kc-ex,
+body.ct-korea.theme-dark .kc-dlg-b .kc-dlg-bubble,
+body.ct-korea.theme-dark .kc-tab.on { background: var(--blush) !important; }
+body.ct-korea.theme-dark .kc-opt { background: var(--paper) !important; border-color: var(--line) !important; }
+body.ct-korea.theme-dark .kc-explain { background: var(--blush) !important; }
+body.ct-korea.theme-dark .kc-hw-banner { background: var(--paper) !important; }
+body.ct-korea.theme-dark .feed-card-rose { background: var(--petal) !important; }
+body.ct-korea.theme-dark .feed-card-night { background: var(--blush) !important; border-color: var(--linen) !important; box-shadow: 0 var(--duo-lip) 0 var(--linen) !important; }
+body.ct-korea.theme-dark .placeholder-img { background: var(--paper); }
+body.ct-korea.theme-dark .lesson-tile.locked { background: var(--paper) !important; border-color: var(--line) !important; box-shadow: 0 var(--duo-lip) 0 var(--petal) !important; }
+body.ct-korea.theme-dark .ach-skeleton { background: var(--blush); }
+body.ct-korea.theme-dark .ko-quote { background: var(--blush); }
+body.ct-korea.theme-dark .chat-popup { background: color-mix(in srgb, var(--blush) 97%, transparent); }
+body.ct-korea.theme-dark .chat-bubble.theirs { background: var(--blush); }
+body.ct-korea.theme-dark .chat-bubble.theirs .chat-react-chip { background: var(--petal); }
+body.ct-korea.theme-dark .tb-stroke { background: linear-gradient(160deg, var(--blush), var(--paper)); }
+body.ct-korea.theme-dark .bc-phone { background: linear-gradient(160deg, #2C1A1E 0%, var(--paper) 100%); }
+body.ct-korea.theme-dark .bc-notif { background: var(--petal); }
+body.ct-korea.theme-dark .talk-sum-card,
+body.ct-korea.theme-dark .talk-sum-all { background: var(--paper); border-color: var(--line); }
+body.ct-korea.theme-dark .talk-sum-say:hover,
+body.ct-korea.theme-dark .talk-sum-heart:hover { background: var(--blush); }
+body.ct-korea.theme-dark #talk-page .talk-card { background: var(--paper); border-color: var(--line); }
+body.ct-korea.theme-dark .together-page,
+body.ct-korea.theme-dark .tg-head { background: var(--linen); }
+body.ct-korea.theme-dark .tg-entry { background: linear-gradient(135deg, var(--blush), var(--paper)); border-color: var(--line); }
+body.ct-korea.theme-dark .tg-hero { background: linear-gradient(160deg, var(--blush), var(--paper) 70%); border-color: var(--line); }
+body.ct-korea.theme-dark .tg-mode,
+body.ct-korea.theme-dark .tg-qrow,
+body.ct-korea.theme-dark .tg-drow,
+body.ct-korea.theme-dark .tg-opt { background: var(--paper); border-color: var(--line); }
+body.ct-korea.theme-dark .tg-soon { background: var(--paper); }
+body.ct-korea.theme-dark .tg-tabs,
+body.ct-korea.theme-dark .tg-res-row,
+body.ct-korea.theme-dark .tg-nudge { background: var(--blush); }
+body.ct-korea.theme-dark .tg-tab.on { background: var(--petal); }
+body.ct-korea.theme-dark .tg-av-l { box-shadow: 0 0 0 3px var(--paper); }
+body.ct-korea.theme-dark .tg-av-i { background: var(--petal); }
+body.ct-korea.theme-dark .tg-dot { background: var(--blush); }
+body.ct-korea.theme-dark .tg-pal-dot { border-color: var(--linen); }
+body.ct-korea.theme-dark .tg-how,
+body.ct-korea.theme-dark .tg-feed .tg-qcard { background: var(--paper); border-color: var(--line); }
+body.ct-korea.theme-dark .tg-chain-cur { background: linear-gradient(160deg, var(--blush), var(--paper) 70%); border-color: var(--line); }
+body.ct-korea.theme-dark .tg-chain-wait,
+body.ct-korea.theme-dark .tg-timer { background: var(--blush); }
+body.ct-korea.theme-dark .tg-chip,
+body.ct-korea.theme-dark .tg-battle-score,
+body.ct-korea.theme-dark .tg-bt-row { background: var(--paper); border-color: var(--line); }
+body.ct-korea.theme-dark .tg-chip:hover,
+body.ct-korea.theme-dark .tg-chip:focus-visible { background: var(--blush); }
+/* ═══ /ТЕМЫ: ГРАФИТ → ТОКЕНЫ ═══ */
+
+/* ═══ «ЧТО НОВОГО» · ОКНО ОБНОВЛЕНИЯ (08.12.2026) ═══
+   Одобренный макет docs/lessons-mock/whatsnew, логика — app.js (KM_WN, kmWhatsNewOpen).
+   Телефон стоя — шторка снизу (тянется вниз за верх); ПК и планшет — по центру; телефон лёжа
+   (html.km-land) — по центру, картинка слева, текст справа. Цвета — токены, поэтому тёмный режим
+   и все 8 тем работают сами. z 1200 — как попап рассылки: над тарифами (300) и тостом (600). */
+.modal-bg.wn-root { z-index: 1200; transition: opacity .28s ease-out; }
+.wn-root.is-out { opacity: 0; pointer-events: none; }
+.wn-sheet { position: relative; box-sizing: border-box; display: flex; flex-direction: column; width: 100%; max-width: 560px;
+  height: min(88vh, 700px); height: min(88dvh, 700px);
+  background: var(--cream); color: var(--ink); border-radius: 30px 30px 0 0; box-shadow: 0 -16px 50px -18px rgba(0, 0, 0, .4);
+  transform: translateY(104%); transition: transform .32s cubic-bezier(.22, 1, .36, 1); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.wn-root.is-open .wn-sheet { transform: none; }
+.wn-root.is-out .wn-sheet { transform: translateY(104%); }
+.theme-dark .wn-sheet { background: var(--paper); box-shadow: 0 -16px 50px -18px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .06); }
+.wn-sheet:focus { outline: none; }
+/* верх шторки тянется пальцем вниз — жест обрабатывает скрипт */
+.wn-grip, .wn-head { touch-action: none; }
+.wn-grip { width: 40px; height: 5px; margin: 8px auto 0; border-radius: 3px; background: var(--line-strong); flex: 0 0 auto; }
+.wn-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px 6px 20px; flex: 0 0 auto; }
+.wn-prog { flex: 1 1 auto; display: flex; gap: 6px; }
+.wn-prog i { flex: 1 1 0; height: 4px; border-radius: 3px; background: var(--line); overflow: hidden; position: relative; }
+.wn-prog i::after { content: ''; position: absolute; inset: 0; background: var(--coral); transform: scaleX(0); transform-origin: left center; transition: transform .3s ease-out; }
+.wn-prog i.on::after { transform: none; }
+.wn-x { flex: 0 0 auto; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--veil); color: var(--berry); font-size: 17px; cursor: pointer;
+  display: grid; place-items: center; transition: background-color .2s ease-out; }
+.wn-x:hover { background: rgba(var(--accent-rgb), .12); }
+
+.wn-view { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; touch-action: pan-y; }
+.wn-track { display: flex; height: 100%; transform: translateX(calc(-100% * var(--i, 0))); transition: transform .34s cubic-bezier(.22, 1, .36, 1); }
+.wn-slide { flex: 0 0 100%; min-width: 0; height: 100%; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; box-sizing: border-box; padding: 4px 20px 16px; scrollbar-width: none; }
+.wn-slide::-webkit-scrollbar { display: none; }
+
+.wn-txt { padding-top: 14px; min-width: 0; }
+.wn-txt-top { padding-top: 6px; }
+.wn-eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--coral); }
+.wn-badge { padding: 3px 8px; border-radius: 999px; background: var(--grad-coral); color: #FFF6F8; letter-spacing: .08em; font-size: 10px; }
+.wn-title { margin: 8px 0 6px; font-family: 'Fraunces', Georgia, serif; font-size: 26px; font-weight: 700; line-height: 1.15; color: var(--berry); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.wn-p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--text2); }
+.wn-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 14px; padding: 0 18px; border-radius: 999px;
+  border: 1.5px solid var(--line-strong); background: var(--card); color: var(--berry); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+  transition: border-color .2s ease-out, transform .2s ease-out; }
+.wn-link:hover { border-color: var(--coral); }
+.wn-link:active { transform: scale(.97); }
+
+/* иллюстрации карточек */
+.wn-art { position: relative; border-radius: 24px; overflow: hidden; }
+
+/* 1 — плитки уроков веером (ширина картинки — контейнер: узкие экраны получают плитки поменьше) */
+.wn-art-lessons { height: 240px; container-type: inline-size; background: linear-gradient(160deg, var(--blush), var(--linen)); }
+.theme-dark .wn-art-lessons { background: linear-gradient(160deg, var(--blush), var(--cream)); }
+.wn-glow { position: absolute; left: 50%; top: 56%; width: 260px; height: 160px; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(var(--rose-rgb), .55), transparent); }
+.wn-tile { position: absolute; bottom: 22px; box-sizing: border-box; width: 118px; padding: 8px 8px 10px; border-radius: 20px; background: var(--card); box-shadow: var(--shadow-md);
+  display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; line-height: 1.2; color: var(--berry); text-align: center;
+  opacity: 0; transform: translateY(26px) rotate(var(--r)); }
+.wn-tile img { display: block; width: 100%; height: 104px; object-fit: contain; }
+.wn-tile.t1 { left: calc(50% - 170px); --r: -8deg; }
+.wn-tile.t2 { left: calc(50% - 68px); width: 136px; bottom: 32px; z-index: 2; --r: 0deg; }
+.wn-tile.t2 img { height: 124px; }
+.wn-tile.t3 { left: calc(50% + 52px); --r: 8deg; }
+.wn-slide.is-in .wn-tile { animation: wnRise .46s cubic-bezier(.22, 1, .36, 1) forwards; }
+.wn-slide.is-in .wn-tile.t2 { animation-delay: .08s; }
+.wn-slide.is-in .wn-tile.t3 { animation-delay: .16s; }
+@keyframes wnRise { to { opacity: 1; transform: translateY(0) rotate(var(--r)); } }
+@container (max-width: 345px) {
+  .wn-tile { width: 108px; }
+  .wn-tile img { height: 94px; }
+  .wn-tile.t1 { left: calc(50% - 158px); }
+  .wn-tile.t2 { width: 126px; left: calc(50% - 63px); }
+  .wn-tile.t2 img { height: 112px; }
+  .wn-tile.t3 { left: calc(50% + 50px); }
+}
+@container (max-width: 300px) {
+  .wn-tile { width: 92px; padding: 6px 6px 8px; border-radius: 16px; font-size: 11px; }
+  .wn-tile img { height: 80px; }
+  .wn-tile.t1 { left: calc(50% - 136px); }
+  .wn-tile.t2 { width: 108px; left: calc(50% - 54px); }
+  .wn-tile.t2 img { height: 96px; }
+  .wn-tile.t3 { left: calc(50% + 44px); }
+}
+@container (max-width: 260px) {
+  .wn-tile { width: 80px; }
+  .wn-tile img { height: 70px; }
+  .wn-tile.t1 { left: calc(50% - 118px); }
+  .wn-tile.t2 { width: 94px; left: calc(50% - 47px); }
+  .wn-tile.t2 img { height: 84px; }
+  .wn-tile.t3 { left: calc(50% + 38px); }
+}
+
+/* 2 — живая строка K-Pop (вид как в игре: тёмная карточка, кассета) */
+.wn-kp { padding: 14px 14px 12px; border-radius: 24px; background: var(--grad-berry); color: #FDF6F8; }
+.wn-kp[hidden] { display: none; }
+.wn-kp-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.wn-kp-eb { padding-top: 4px; font-size: 10.5px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--gold-soft); }
+.theme-dark .wn-kp-eb { color: var(--gold); }
+.wn-kp-cas { flex: 0 0 auto; width: 88px; margin: -4px -2px -6px 0; transform: rotate(8deg); }
+.wn-kp-cas .kp-cas { display: block; width: 100%; height: auto; }
+.wn-kp-line { margin-top: 4px; font-size: 22px; font-weight: 700; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+.wn-kp-gap { display: inline-block; min-width: 2.4em; padding: 0 .2em; border-bottom: 3px solid var(--gold-soft); color: var(--gold-soft); text-align: center; line-height: 1.05; }
+.theme-dark .wn-kp-gap { border-color: var(--gold); color: var(--gold); }
+.wn-kp-gap.is-filled { min-width: 0; border-bottom: 0; border-radius: 8px; padding: 0 .28em; background: rgba(132, 196, 116, .3); color: #E6F6E0; animation: wnSnap .3s ease-out; }
+@keyframes wnSnap { from { opacity: .4; transform: scale(.86); } to { opacity: 1; transform: none; } }
+.wn-kp-tr { margin-top: 4px; font-size: 13px; font-style: italic; color: rgba(253, 246, 248, .82); }
+.wn-kp-tr b { font-style: normal; color: #FDF6F8; }
+.wn-kp-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.wn-kp-opt { position: relative; min-width: 0; min-height: 46px; padding: 8px 30px 8px 12px; border-radius: 14px; border: 1.5px solid rgba(253, 246, 248, .22);
+  background: rgba(253, 246, 248, .08); color: #FDF6F8; font: inherit; font-family: 'Noto Sans KR', 'Inter', sans-serif; font-size: 16px; font-weight: 700; text-align: left; cursor: pointer;
+  overflow-wrap: anywhere; transition: background-color .2s ease-out, border-color .2s ease-out, transform .2s ease-out; }
+.wn-kp-opt:active { transform: scale(.97); }
+.wn-kp-opt:disabled { cursor: default; opacity: .55; }
+.wn-kp-opt.is-ok { opacity: 1; background: rgba(132, 196, 116, .28); border-color: #9AD48A; }
+.wn-kp-opt.is-bad { opacity: 1; background: rgba(216, 82, 95, .26); border-color: #E88893; animation: wnShake .36s ease-out; }
+.wn-kp-opt.is-ok::after, .wn-kp-opt.is-bad::after { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 15px; }
+.wn-kp-opt.is-ok::after { content: '✓'; color: #BFE8B2; }
+.wn-kp-opt.is-bad::after { content: '✕'; color: #FFC2C9; }
+@keyframes wnShake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+.wn-kp-res { min-height: 0; font-size: 13px; line-height: 1.45; }
+.wn-kp-res:not(:empty) { margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; animation: wnFade .25s ease-out; }
+.wn-kp-msg { min-width: 0; }
+.wn-kp-res b { color: #BFE8B2; }
+.wn-kp-res.bad b { color: #FFC2C9; }
+.wn-kp-res small { display: block; margin-top: 2px; font-size: 12px; color: rgba(253, 246, 248, .78); }
+.wn-kp-more { flex: 0 0 auto; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(253, 246, 248, .3); background: rgba(253, 246, 248, .12);
+  color: #FDF6F8; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+@keyframes wnFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.wn-kp .kp-cas.is-spin .kp-reel { animation-play-state: running; }
+.wn-kp .kp-cas-s { font-family: 'Fraunces', Georgia, serif; }
+
+.wn-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.wn-list li { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.45; color: var(--text2); }
+.wn-list i { flex: 0 0 22px; margin-top: 2px; text-align: center; color: var(--coral); }
+
+/* 3 — темы: мини-экран перекрашивается вместе со всем приложением */
+.wn-art-themes { height: 178px; display: grid; place-items: center; background: linear-gradient(160deg, var(--blush), var(--linen)); }
+.theme-dark .wn-art-themes { background: linear-gradient(160deg, var(--blush), var(--cream)); }
+.wn-mini { width: 236px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 10px 12px; border-radius: 22px; background: var(--cream); box-shadow: var(--shadow-lg); display: grid; gap: 8px;
+  transition: background-color .3s ease-out; }
+.wn-mini-head { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--berry); }
+.wn-mini-head span { width: 18px; height: 18px; border-radius: 6px; background: var(--grad-coral); }
+.wn-mini-head b { flex: 1; font-family: 'Fraunces', Georgia, serif; font-size: 13px; }
+.wn-mini-head i { color: var(--coral); }
+.wn-mini-hot { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 14px; background: var(--grad-coral); color: #FFF6F8; font-size: 12px; transition: background .3s ease-out; }
+.wn-mini-hot i { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: rgba(255, 255, 255, .2); }
+.wn-mini-hot small { display: block; opacity: .85; font-size: 10px; }
+.wn-mini-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.wn-mini-card { height: 32px; display: grid; place-items: center; border-radius: 12px; background: var(--card); color: var(--coral); border: 1px solid var(--line); }
+.wn-mini-btn { padding: 7px; border-radius: 12px; background: var(--grad-coral); color: #FFF6F8; font-size: 11.5px; font-weight: 700; text-align: center; }
+
+.wn-sw { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 6px; margin-top: 14px; }
+.wn-sw button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none;
+  font: inherit; font-size: 11px; font-weight: 600; color: var(--soft); cursor: pointer; }
+.wn-sw .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wn-sw .dot { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); outline: 2px solid transparent; outline-offset: 3px; transition: outline-color .2s ease-out, transform .2s ease-out; }
+.wn-sw button:active .dot { transform: scale(.94); }
+.wn-sw button[aria-checked="true"] .dot { outline-color: var(--coral); }
+.wn-sw button[aria-checked="true"] { color: var(--berry); font-weight: 800; }
+.wn-sw .new { position: absolute; top: -6px; left: calc(50% + 8px); padding: 1px 5px; border-radius: 999px; background: var(--gold); color: #2A1A1E; font-size: 8.5px; font-weight: 800; letter-spacing: .06em; }
+.wn-sw-now { margin-top: 12px; min-height: 20px; font-size: 13px; color: var(--ok-ink); font-weight: 600; }
+
+/* 4 — строки «и ещё» */
+.wn-rows { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.wn-rows li { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px; border-radius: 18px; background: var(--card); border: 1px solid var(--line);
+  opacity: 0; transform: translateY(10px); }
+.wn-rows li > div { min-width: 0; }
+.wn-slide.is-in .wn-rows li { animation: wnFade .32s ease-out forwards; }
+.wn-slide.is-in .wn-rows li:nth-child(2) { animation-delay: .06s; }
+.wn-slide.is-in .wn-rows li:nth-child(3) { animation-delay: .12s; }
+.wn-slide.is-in .wn-rows li:nth-child(4) { animation-delay: .18s; }
+.wn-rows b { display: block; font-size: 14.5px; color: var(--berry); }
+.wn-rows small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.4; color: var(--soft); }
+.wn-ico { flex: 0 0 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 18px; }
+.wn-ico.c1 { background: rgba(var(--accent-rgb), .12); color: var(--coral); }
+.wn-ico.c2 { background: rgba(78, 148, 214, .14); color: #3B7BBF; }
+.wn-ico.c3 { background: rgba(201, 165, 92, .2); color: var(--gold-ink); }
+.wn-ico.c4 { background: rgba(61, 168, 108, .16); color: #2E8A57; }
+.theme-dark .wn-ico.c2 { color: #8EC2F2; }
+.theme-dark .wn-ico.c3 { color: var(--gold); }
+.theme-dark .wn-ico.c4 { color: #7FD0A0; }
+
+/* низ окна */
+.wn-foot { flex: 0 0 auto; display: flex; gap: 10px; padding: 10px 20px 16px; border-top: 1px solid var(--line); }
+.wn-back { flex: 0 0 52px; min-height: 52px; border-radius: 16px; border: 1.5px solid var(--line-strong); background: var(--card); color: var(--berry); font-size: 16px; cursor: pointer; }
+.wn-back[hidden] { display: block; visibility: hidden; }
+.wn-next { flex: 1 1 auto; min-height: 52px; border: 0; border-radius: 16px; background: var(--grad-coral); color: #FFF6F8; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer;
+  box-shadow: 0 4px 0 var(--plum); display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: transform .15s ease-out, box-shadow .15s ease-out; }
+.wn-next:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--plum); }
+
+/* фокус с клавиатуры */
+.wn-root button:focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; }
+.wn-kp button:focus-visible { outline-color: #FDF6F8; }
+
+/* ПК и планшет: окно по центру */
+@media (min-width: 700px) {
+  html:not(.km-land) .wn-root { align-items: center; }
+  html:not(.km-land) .wn-sheet { width: 540px; height: min(90vh, 650px); height: min(90dvh, 650px); border-radius: 30px; padding-bottom: 0;
+    opacity: 0; transform: translateY(14px) scale(.97); transition: transform .3s cubic-bezier(.22, 1, .36, 1), opacity .25s ease-out;
+    box-shadow: 0 30px 80px -24px rgba(0, 0, 0, .5); }
+  html:not(.km-land) .wn-root.is-open .wn-sheet { opacity: 1; transform: none; }
+  html:not(.km-land) .wn-root.is-out .wn-sheet { opacity: 0; transform: translateY(14px) scale(.97); }
+  html:not(.km-land) .wn-grip { display: none; }
+  html:not(.km-land) .wn-head { padding-top: 16px; }
+  html:not(.km-land) .wn-slide { padding: 4px 28px 18px; }
+  html:not(.km-land) .wn-foot { padding: 12px 28px 20px; }
+}
+
+/* Телефон лёжа: по центру на всю высоту, картинка слева — текст справа */
+html.km-land .wn-sheet { width: min(820px, 100%); max-width: none; height: min(100%, 460px); border-radius: 24px; padding-bottom: 0;
+  opacity: 0; transform: translateY(12px) scale(.98); transition: transform .3s cubic-bezier(.22, 1, .36, 1), opacity .25s ease-out; }
+html.km-land .wn-root.is-open .wn-sheet { opacity: 1; transform: none; }
+html.km-land .wn-root.is-out .wn-sheet { opacity: 0; transform: translateY(12px) scale(.98); }
+html.km-land .wn-grip { display: none; }
+html.km-land .wn-head { padding: 8px 12px 4px 22px; }
+html.km-land .wn-slide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 20px; align-items: start; padding: 4px 22px 12px; }
+html.km-land .wn-slide:not(:has(> .wn-art)) { display: block; }
+html.km-land .wn-txt { padding-top: 0; }
+html.km-land .wn-title { font-size: 23px; margin-top: 6px; }
+html.km-land .wn-art-lessons { height: 210px; }
+html.km-land .wn-art-themes { height: 170px; }
+html.km-land .wn-x { width: 38px; height: 38px; font-size: 15px; }
+html.km-land .wn-foot { padding: 8px 22px 10px; }
+html.km-land .wn-back, html.km-land .wn-next { min-height: 44px; }
+html.km-land .wn-back { flex-basis: 48px; }
+/* 2 — K-Pop: карточка шире и плотнее, чтобы ответ и «Ещё строку» помещались без прокрутки */
+html.km-land .wn-slide:has(.wn-art-kpop) { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+html.km-land .wn-kp { padding: 10px 12px; }
+html.km-land .wn-kp-cas { width: 70px; margin-bottom: -10px; }
+html.km-land .wn-kp-line { margin-top: 0; font-size: 19px; line-height: 1.35; }
+html.km-land .wn-kp-tr { margin-top: 2px; font-size: 12.5px; }
+html.km-land .wn-kp-opts { margin-top: 8px; gap: 6px; }
+html.km-land .wn-kp-opt { min-height: 40px; padding: 6px 28px 6px 10px; font-size: 15px; }
+html.km-land .wn-kp-res:not(:empty) { margin-top: 8px; }
+html.km-land .wn-kp-more { min-height: 36px; }
+html.km-land .wn-list { gap: 6px; }
+/* 3 — темы: мини-экран лёжа не помещается рядом — кружки всех 8 тем в один ряд
+   (перекрашивание и так видно: всё приложение за окном меняет цвет) */
+html.km-land .wn-slide:has(.wn-art-themes) { display: block; }
+html.km-land .wn-art-themes { display: none; }
+html.km-land .wn-sw { grid-template-columns: repeat(8, minmax(0, 1fr)); margin-top: 12px; }
+/* 4 — «И ещё»: заголовок и кнопка слева, строки справа */
+html.km-land .wn-txt-top { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); grid-template-rows: auto auto 1fr; column-gap: 20px; align-items: start; }
+html.km-land .wn-txt-top > .wn-eyebrow { grid-column: 1; grid-row: 1; }
+html.km-land .wn-txt-top > .wn-title { grid-column: 1; grid-row: 2; }
+html.km-land .wn-txt-top > .wn-link { grid-column: 1; grid-row: 3; justify-self: start; }
+html.km-land .wn-txt-top > .wn-rows { grid-column: 2; grid-row: 1 / 4; margin-top: 0; gap: 8px; }
+html.km-land .wn-rows li { padding: 9px 12px; }
+html.km-land .wn-ico { flex-basis: 38px; height: 38px; font-size: 16px; }
+/* низкие телефоны лёжа (iPhone SE и т.п.): картинки ниже */
+@media (max-height: 340px) {
+  html.km-land .wn-art-lessons { height: 168px; }
+  html.km-land .wn-title { font-size: 20px; }
+}
+
+/* Спокойная анимация (настройка и системная) */
+body.calm-motion .wn-root, body.calm-motion .wn-sheet, body.calm-motion .wn-track, body.calm-motion .wn-prog i::after { transition: none !important; }
+body.calm-motion .wn-tile, body.calm-motion .wn-rows li { animation: none !important; opacity: 1 !important; transform: rotate(var(--r, 0deg)) !important; }
+body.calm-motion .wn-kp-gap.is-filled, body.calm-motion .wn-kp-opt.is-bad, body.calm-motion .wn-kp-res:not(:empty) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .wn-root, .wn-sheet, .wn-track, .wn-prog i::after { transition: none !important; }
+  .wn-tile, .wn-rows li { animation: none !important; opacity: 1 !important; transform: rotate(var(--r, 0deg)) !important; }
+  .wn-kp-gap.is-filled, .wn-kp-opt.is-bad, .wn-kp-res:not(:empty) { animation: none !important; }
+}
+
+/* Админка «Рассылка»: галочка «Пуш об обновлении» */
+.bc-wn-row { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--veil); cursor: pointer; }
+.bc-wn-row input { flex: 0 0 auto; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--coral); cursor: pointer; }
+.bc-wn-row b { display: block; font-size: 14px; color: var(--berry); }
+.bc-wn-row small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.45; color: var(--soft); }
+.bc-wn-row.is-locked { opacity: .7; cursor: default; }
+.bc-wn-row.is-locked input { cursor: default; }
+/* ═══ /«ЧТО НОВОГО» ═══ */
