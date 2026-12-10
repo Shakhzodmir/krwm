@@ -223,16 +223,11 @@
     const id = getMyLevelId();
     const txt = id ? levelLabel(id) : t('lvl.notSet');
     slot.innerHTML = `
-      <button type="button" onclick="openLevelPicker(getMyLevelId(), setMyLevel)"
-        style="display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; cursor:pointer; font-family:inherit;
-        border:1.5px solid var(--line-strong); background:var(--paper); color:var(--berry); font-size:12px; font-weight:600;">
-        <span style="font-size:11px; color:var(--soft); font-weight:500;">${t('lvl.my')}:</span>
-        <span class="ko">${txt}</span>
-        <i class="fa-solid fa-pen" style="font-size:9px; color:var(--coral);"></i>
+      <button type="button" class="pf-pill pf-pill-level" onclick="openLevelPicker(getMyLevelId(), setMyLevel)">
+        <span class="pf-tile-tx"><span class="pf-pill-cap">${t('lvl.my')}</span><span class="pf-tile-val ko">${txt}</span></span>
+        <i class="fa-solid fa-pen" aria-hidden="true"></i>
       </button>
-      <button type="button" onclick="startLevelTest()"
-        style="display:inline-flex; align-items:center; gap:5px; padding:6px 10px; margin-left:6px; border-radius:999px; cursor:pointer; font-family:inherit;
-        border:1.5px solid transparent; background:none; color:var(--coral); font-size:11.5px; font-weight:700;">
+      <button type="button" class="pf-pill pf-pill-test" onclick="startLevelTest()">
         🧪 ${t('leveltest.entry')}
       </button>`;
   }
@@ -397,6 +392,8 @@
   }
 
   // ── Streak calendar ──
+  let _streakCalOpen = false;   // профиль: календарь серии свёрнут до текущей недели
+  function toggleStreakCal() { _streakCalOpen = !_streakCalOpen; buildStreakCal(); }
   function buildStreakCal() {
     const c = document.getElementById('streak-cal');
     if (!c) return;
@@ -409,7 +406,9 @@
     const daysInMonth = new Date(y, mo + 1, 0).getDate();
     let html = '';
     days.forEach(d => html += '<div style="color:var(--hush); padding: 4px 0;">' + d + '</div>');
-    for (let i = 0; i < firstDow; i++) html += '<div></div>';
+    // Свёрнутый вид — только текущая неделя; остальные строки месяца помечены sc-x и открываются чипом месяца.
+    const curRow = Math.floor((firstDow + todayD - 1) / 7);
+    for (let i = 0; i < firstDow; i++) html += `<div${curRow === 0 ? '' : ' class="sc-x"'}></div>`;
     for (let d = 1; d <= daysInMonth; d++) {
       const iso = `${y}-${String(mo + 1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
       const completed = visited.has(iso);
@@ -417,12 +416,20 @@
       const bg = isToday ? 'background: var(--coral); color:white; font-weight:700;'
                 : completed ? 'background: var(--blush); color: var(--berry);'
                 : 'color:var(--hush);';
-      html += `<div style="border-radius:999px; padding: 6px 0;${bg}">${d}</div>`;
+      html += `<div${Math.floor((firstDow + d - 1) / 7) === curRow ? '' : ' class="sc-x"'} style="border-radius:999px; padding: 6px 0;${bg}">${d}</div>`;
     }
     c.innerHTML = html;
+    c.classList.toggle('sc-collapsed', !_streakCalOpen);
 
     const monthChip = document.getElementById('profile-month-chip');
-    if (monthChip) monthChip.textContent = `${monthName(mo)} ${y}`;
+    if (monthChip) {
+      monthChip.innerHTML = `${escHtml(monthName(mo))} ${y} <i class="fa-solid fa-chevron-${_streakCalOpen ? 'up' : 'down'}" aria-hidden="true" style="font-size:9px; margin-left:4px;"></i>`;
+      monthChip.setAttribute('role', 'button'); monthChip.tabIndex = 0; monthChip.style.cursor = 'pointer';
+      monthChip.setAttribute('aria-expanded', _streakCalOpen ? 'true' : 'false');
+      monthChip.setAttribute('aria-label', t(_streakCalOpen ? 'profile.calLess' : 'profile.calMore'));
+      monthChip.onclick = toggleStreakCal;
+      monthChip.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleStreakCal(); } };
+    }
     const streakText = document.getElementById('profile-streak-text');
     if (streakText) streakText.textContent = `${stats.streak} ${dayUnitLoc(stats.streak)}`;
   }
@@ -1584,6 +1591,30 @@
                                      : diff >= 1  ? untilLabel(diff)
                                      : `${dd}.${String(mm).padStart(2, '0')}`;
     if (titleEl) titleEl.textContent = `${h.ko} — ${holidayName(h)}`;
+    // Фото праздника (assets/holidays/MM-DD.webp). Три дня Соллаля и Чхусока — одно фото. Нет файла/не загрузился → прежний баннер с эмодзи.
+    const photoEl = document.getElementById('culture-photo');
+    if (photoEl) {
+      const k0 = String(mm).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
+      const pk = KM_HOLIDAY_PHOTO_ALIAS[k0] || k0;
+      const ban = photoEl.closest('.culture-banner');
+      if (KM_HOLIDAY_PHOTOS.includes(pk)) {
+        const src = 'assets/holidays/' + pk + '.webp';
+        photoEl.onload = () => { if (ban) ban.classList.add('has-photo'); };
+        photoEl.onerror = () => { if (ban) ban.classList.remove('has-photo'); };
+        if (photoEl.getAttribute('src') !== src) photoEl.setAttribute('src', src);
+        else if (photoEl.complete && photoEl.naturalWidth && ban) ban.classList.add('has-photo');
+      } else {
+        if (ban) ban.classList.remove('has-photo');
+        photoEl.removeAttribute('src');
+      }
+    }
+  }
+  const KM_HOLIDAY_PHOTOS = ['01-01', '02-17', '03-01', '04-05', '05-05', '05-08', '05-15', '05-24', '06-06', '07-17', '08-15', '09-25', '10-03', '10-09', '11-11', '12-25', '12-31'];
+  const KM_HOLIDAY_PHOTO_ALIAS = { '02-16': '02-17', '02-18': '02-17', '09-24': '09-25', '09-26': '09-25' };
+  // Адрес фото праздника по ключу 'MM-DD' (или '' — фото нет): баннер Главной и карточки «Скоро» в календаре.
+  function kmHolidayPhoto(key) {
+    const pk = KM_HOLIDAY_PHOTO_ALIAS[key] || key;
+    return KM_HOLIDAY_PHOTOS.includes(pk) ? 'assets/holidays/' + pk + '.webp' : '';
   }
 
   function showCalendar() {
@@ -1598,9 +1629,10 @@
     const upcomingCards = upcoming.map(u => {
       const todayMark = u.diff === 0;
       return `
-        <div onclick="showHolidayInfo('${u.key}')" class="card card-press" style="padding:12px 12px 10px;">
+        <div onclick="showHolidayInfo('${u.key}')" class="card card-press cal-up-card${kmHolidayPhoto(u.key) ? ' has-photo' : ''}" style="padding:12px 12px 10px;">
+          ${kmHolidayPhoto(u.key) ? `<img class="cal-up-photo" src="${kmHolidayPhoto(u.key)}" alt="" width="1200" height="600" loading="lazy" decoding="async" onerror="this.parentNode.classList.remove('has-photo'); this.remove();">` : ''}
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-            <span style="font-size:22px; line-height:1;">${u.h.emoji}</span>
+            <span class="cal-up-emoji" style="font-size:22px; line-height:1;">${u.h.emoji}</span>
             ${todayMark ? `<span class="chip chip-coral" style="font-size:8px; padding:2px 7px;">${t('cal.today')}</span>` : ''}
           </div>
           <div class="ko" style="font-weight:700; color:var(--berry); margin-top:8px; font-size:14px; line-height:1.15;">${u.h.ko}</div>
@@ -2102,7 +2134,10 @@
   }
   // Выбранный модуль в списке ДЗ; null → модуль, который ученица сейчас учит (_activeModule).
   let _hwModFilter = null;
-  function hwSelectModule(mid) { _hwModFilter = mid; renderHomeworkList(); }
+  function hwSelectModule(mid) { _hwModFilter = mid; _hwShowAll = false; renderHomeworkList(); }
+  // Закрытые ДЗ свёрнуты: видно открытые и одно ближайшее закрытое, остальные — по кнопке «Показать все N».
+  let _hwShowAll = false;
+  function hwToggleAll() { _hwShowAll = !_hwShowAll; renderHomeworkList(); }
   function renderHomeworkList() {
     const slot = document.getElementById('homework-list');
     if (!slot) return;
@@ -2126,6 +2161,7 @@
     const mod = LESSON_MODULES[mid];
     const lessons = mod.lessons || [];
     const completed = new Set((UStore.get(_moduleProgressKey(mid)) || {}).completed || []);
+    let lockedSeen = 0, hidden = 0;
     const cards = lessons.map(l => {
       const isDone = admin || completed.has(l.id);
       const tasks = (l.homework && l.homework.tasks ? l.homework.tasks.length : 0);
@@ -2142,6 +2178,8 @@
           </div>`;
       }
       // Locked card — visually muted, no click handler
+      lockedSeen++;
+      if (lockedSeen > 1) { hidden++; if (!_hwShowAll) return ''; }
       return `
         <div class="card card-padded" style="display:flex; align-items:center; gap:12px; margin-bottom:10px; border-style:dashed; background:var(--card); cursor:not-allowed;">
           <div style="width:38px; height:38px; flex-shrink:0; border-radius:12px; background:var(--veil); display:flex; align-items:center; justify-content:center; font-size:14px; color:var(--hush);"><i class="fa-solid fa-lock"></i></div>
@@ -2152,7 +2190,8 @@
           <span class="chip" style="flex-shrink:0; font-size:10px; background:var(--veil); color:var(--soft);">🔒</span>
         </div>`;
     }).join('');
-    slot.innerHTML = chips + (cards || `<div style="font-size:12px; color:var(--soft); text-align:center; padding:14px;">${t('hw.noLessons')}</div>`);
+    const more = hidden ? `<button type="button" class="hw-more-btn" onclick="hwToggleAll()" aria-expanded="${_hwShowAll ? 'true' : 'false'}">${_hwShowAll ? t('hw.collapse') : t('hw.showAll', { n: lessons.length })} <i class="fa-solid fa-chevron-${_hwShowAll ? 'up' : 'down'}" aria-hidden="true"></i></button>` : '';
+    slot.innerHTML = chips + (lessons.length ? cards + more : `<div style="font-size:12px; color:var(--soft); text-align:center; padding:14px;">${t('hw.noLessons')}</div>`);
   }
   function lessonNav(nextLabel, lockNext) {
     return `
@@ -3876,6 +3915,7 @@
             syncAchievementsStrip();
             renderDailyGoal();
             settleCloudSync();      // real data landed → drop skeletons
+            try { _rvKick(); } catch (_) {}
             try { _wnKick(); } catch (_) {}   // «Что нового»: облачные дни занятий решают, вернувшаяся ли
             scheduleAchReconcile(); // reconcile unlocks to loaded progress, silently
             // Push merged back so cloud catches up with the local fields it was missing
@@ -4067,13 +4107,13 @@
   // (см. [[i18n-frozen-label-bug-class]]).
   const PLANS = {
     free: {
-      id: 'free', get name() { return t('plans.free.name'); }, emoji: '🌱',
+      id: 'free', get name() { return t('plans.free.name'); }, emoji: '🎒',
       get tagline() { return t('plans.free.tagline'); },
       priceM: 0,
       get features() { return [t('plans.free.f1'), t('plans.free.f2'), t('plans.free.f3'), t('plans.free.f4')]; }
     },
     master: {
-      id: 'master', name: 'Master', emoji: '🌸',
+      id: 'master', name: 'Master', emoji: '💎',
       get tagline() { return t('plans.master.tagline'); },
       priceM: 10, priceYM: 8, priceY: 99, firstM: 5, priceQ: 27, priceQM: 9,
       get features() { return [t('plans.master.f1'), t('plans.master.f2'), t('plans.master.f3'), t('plans.master.f4'), t('plans.master.f5'), t('plans.master.f6')]; }
@@ -4542,7 +4582,9 @@
       }
       top.innerHTML = `<div class="profile-plan-top-row">
         <button onclick="openPlanPage()" class="profile-plan-chip ${isFree ? '' : 'paid'}" type="button">
-          <span>${cur.emoji}</span> ${t('ui.r018')} ${cur.name}${isFree ? '' : ' · ' + t('ui.r017')} <i class="fa-solid fa-chevron-right" style="font-size:9px; opacity:.7;"></i>
+          <span class="pf-tile-emo" aria-hidden="true">${cur.emoji}</span>
+          <span class="pf-tile-tx"><span class="pf-pill-cap">${t('ui.r018')}${isFree ? '' : ' · ' + t('ui.r017')}</span><span class="pf-tile-val">${cur.name}</span></span>
+          <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
         </button>${countdown}</div>`;
     }
   }
@@ -4995,7 +5037,7 @@
   // Версия сборки: держать ВРУЧНУЮ синхронной с ?v= в index.html при каждом деплое
   // (те же 3 места — stylesheet/preload/script). Используется тихим автообновлением
   // ниже — сама загрузка кода по-прежнему идёт через ?v=.
-  const APP_VERSION = '20261209a';
+  const APP_VERSION = '20261210a';
   // Версия отдельного файла = отпечаток его содержимого из index.html (window.KM_V, ставит
   // docs/perf/version.js). Файл не менялся — адрес тот же, браузер берёт его из кэша, а не
   // перекачивает после каждого обновления сайта. Нет отпечатка — версия сайта, как раньше.
@@ -10865,6 +10907,64 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !_wnTimer) _wnKick(1500); });
 
+  // ── Просьба об отзыве в Google Play (10.12.2026) ──
+  // Кому: всем на Android — и в приложении из Play (мост KMTTS), и в браузере телефона. Без награды
+  // (правила Google запрещают платить за отзывы). Не в первый день: нужно хотя бы 2 дня занятий.
+  //  • «Написать отзыв» → открывается страница приложения в Play, больше не спрашиваем никогда;
+  //  • «Позже», крестик, тап мимо → спросим снова через 7 дней;
+  //  • ждёт свободный экран, после окна «Что нового» в тот же заход не всплывает.
+  // Состояние — UStore rvAsk: { done: ts } | { next: ts }.
+  const KM_RV_GAP = 7 * 86400000;
+  let _rvTimer = null, _rvTries = 0, _rvSkipSession = false;
+  function _rvAudience() { try { return !!window.KMTTS || /Android/i.test(navigator.userAgent || ''); } catch (_) { return false; } }
+  function _rvState() { try { const v = UStore.get('rvAsk', null); return (v && typeof v === 'object') ? v : {}; } catch (_) { return { done: 1 }; } }
+  function _rvKick(delay) {
+    if (_rvTimer) clearTimeout(_rvTimer);
+    _rvTimer = setTimeout(_rvTick, delay == null ? 9000 : delay);
+  }
+  function _rvTick() {
+    _rvTimer = null;
+    if (_rvSkipSession || !_rvAudience()) return;
+    const u = Store.get('user');
+    if (!u || u.isAdmin) return;
+    if (!_statsLoaded) return;                          // облачные дни ещё не пришли — нас толкнут снова
+    const st = _rvState();
+    if (st.done || (st.next && Date.now() < st.next)) return;
+    if (!Array.isArray(stats.dates) || stats.dates.length < 2) return;
+    if (document.getElementById('rv-popup')) return;
+    if (document.getElementById('wn-popup')) { _rvSkipSession = true; return; }   // сегодня уже показали «Что нового»
+    if (document.hidden || _wnBlocked()) { if (++_rvTries <= 40) _rvKick(5000); return; }
+    kmReviewAskOpen();
+  }
+  function kmReviewAskOpen() {
+    document.getElementById('rv-popup')?.remove();
+    try { UStore.set('rvAsk', { next: Date.now() + KM_RV_GAP }); } catch (_) {}   // закрыла приложение, не ответив, — тоже «позже»
+    const m = document.createElement('div');
+    m.className = 'modal-bg modal-center';
+    m.id = 'rv-popup';
+    m.onclick = e => { if (e.target === m) kmReviewAskLater(); };
+    m.innerHTML = `
+      <div class="modal-card trial-modal-card rv-card" role="dialog" aria-modal="true" aria-labelledby="rv-title">
+        <button type="button" class="rv-x" onclick="kmReviewAskLater()" aria-label="${escHtml(t('rv.later'))}">×</button>
+        <div class="rv-stars" aria-hidden="true"><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i></div>
+        <div class="display rv-title" id="rv-title">${escHtml(t('rv.title'))}</div>
+        <div class="rv-body">${escHtml(t('rv.body'))}</div>
+        <button type="button" class="btn btn-primary btn-block rv-go" onclick="kmReviewAskGo()"><i class="fa-brands fa-google-play" aria-hidden="true"></i> <span>${escHtml(t('rv.go'))}</span></button>
+        <button type="button" class="btn btn-ghost btn-block rv-later" onclick="kmReviewAskLater()">${escHtml(t('rv.later'))}</button>
+      </div>`;
+    document.body.appendChild(m);
+  }
+  function kmReviewAskLater() {
+    try { UStore.set('rvAsk', { next: Date.now() + KM_RV_GAP }); } catch (_) {}
+    document.getElementById('rv-popup')?.remove();
+  }
+  function kmReviewAskGo() {
+    try { UStore.set('rvAsk', { done: Date.now() }); } catch (_) {}
+    document.getElementById('rv-popup')?.remove();
+    // В приложении внешнюю ссылку перехватывает обёртка и открывает Play; в браузере — новая вкладка
+    try { if (window.KMTTS) location.href = KM_PLAY_URL; else if (!window.open(KM_PLAY_URL, '_blank', 'noopener')) location.href = KM_PLAY_URL; } catch (_) { location.href = KM_PLAY_URL; }
+  }
+
   // Строки для живого примера: встроенные (у своих строк Мади может не быть переводов),
   // с переводом на языке интерфейса; первой — NewJeans «Ditto», как в макете
   function _wnLines() {
@@ -12688,6 +12788,7 @@
     try { renderIosInstall(); } catch (e) { console.warn('[ios-install]', e); }
     applyAvatar(UStore.get('avatar'));
     updateGameSourceUI();
+    try { _rvKick(); } catch (_) {}   // просьба об отзыве в Play (Android)
     try { _wnKick(); } catch (_) {}   // «Что нового»: вернувшимся — один раз после обновления
   }
 
@@ -38040,21 +38141,28 @@
     const unlocked = unlockedAchievements();
     if (counter) counter.textContent = `${unlocked.length}/${ACHIEVEMENTS.length}`;
     if (!strip) return;
-    if (unlocked.length === 0) {
-      strip.innerHTML = _cloudSyncPending
-        ? '<div class="ach-skeleton"></div><div class="ach-skeleton"></div><div class="ach-skeleton"></div><div class="ach-skeleton"></div>'
-        : `<div style="color:var(--soft); font-size:12px; font-style:italic; padding:12px 4px;">${t('ui.268')}</div>`;
+    const bar = document.getElementById('ach-bar');
+    if (bar) bar.style.width = Math.round(unlocked.length / Math.max(1, ACHIEVEMENTS.length) * 100) + '%';
+    if (unlocked.length === 0 && _cloudSyncPending) {
+      strip.innerHTML = '<div class="ach-skeleton"></div><div class="ach-skeleton"></div><div class="ach-skeleton"></div><div class="ach-skeleton"></div>';
       return;
     }
     const unlockedAch = ACHIEVEMENTS.filter(a => unlocked.includes(a.id));
-    // Show up to 8 most recently unlocked (last in unlocked array)
+    // До 8 последних полученных + ближайшие ещё не полученные (с полоской прогресса), чтобы ряд не был пустым
     const recent = unlockedAch.slice(-8).reverse();
-    strip.innerHTML = recent.map(a => `
-      <div onclick="showAllAchievements()" style="flex-shrink:0; width:60px; cursor:pointer;">
-        <div style="width:60px; height:60px; border-radius:16px; background: linear-gradient(140deg, var(--gold), var(--coral)); display:flex; align-items:center; justify-content:center; font-size:26px; box-shadow: 0 4px 12px -4px rgba(var(--accent-rgb),.5);">${a.icon}</div>
-        <div style="font-size:9.5px; color:var(--berry); text-align:center; margin-top:4px; line-height:1.15; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${achTitle(a)}</div>
-      </div>
-    `).join('');
+    const nextN = Math.max(2, 5 - recent.length);
+    const locked = ACHIEVEMENTS.filter(a => !unlocked.includes(a.id)).map((a, i) => {
+      let pr = null; try { pr = achProgress(a); } catch (_) {}
+      const pct = (pr && pr.target > 0) ? Math.max(0, Math.min(99, Math.round(pr.cur / pr.target * 100))) : 0;
+      return { a, pct, i };
+    }).sort((x, y) => (y.pct - x.pct) || (x.i - y.i)).slice(0, nextN);
+    const tile = (a, got, pct) => `
+      <button type="button" class="ach-tile ${got ? 'is-got' : 'is-locked'}" onclick="showAchievementDetail('${a.id}')">
+        <span class="ach-tile-ico" aria-hidden="true">${a.icon}</span>
+        <span class="ach-tile-name">${escHtml(achTitle(a))}</span>
+        ${got ? '' : `<span class="ach-tile-prog" aria-hidden="true"><i style="width:${pct}%"></i></span>`}
+      </button>`;
+    strip.innerHTML = recent.map(a => tile(a, true, 100)).join('') + locked.map(x => tile(x.a, false, x.pct)).join('');
   }
 
   function showAllAchievements(filter) {

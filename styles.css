@@ -13410,3 +13410,179 @@ body.calm-motion .wn-kp-gap.is-filled, body.calm-motion .wn-kp-opt.is-bad, body.
 .bc-wn-row.is-locked { opacity: .7; cursor: default; }
 .bc-wn-row.is-locked input { cursor: default; }
 /* ═══ /«ЧТО НОВОГО» ═══ */
+
+/* ГЛАВНАЯ · баннер праздника с фото (09.12.2026). Класс has-photo ставит renderCultureBanner после загрузки фото;
+   без него баннер прежний. Текст слева на тёмном оттенке темы (--ban), главное в кадре — справа.
+   На широком экране фото стоит справа целиком, а не полосой во всю ширину. Остальные кнопки Главной не меняются. */
+.culture-banner { position: relative; overflow: hidden; }
+.culture-photo { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 100% 50%; border-radius: inherit; }
+.card.culture-banner.has-photo, .card.culture-banner.has-photo:is(:hover, :active) {
+  --ban: color-mix(in srgb, rgb(var(--accent-rgb)) 30%, #1B0B0E);
+  background: var(--ban) !important; color: #fff !important;
+  border: 0 !important; border-radius: 22px !important; overflow: hidden !important;
+  box-shadow: 0 14px 28px -16px rgba(20, 8, 10, .7) !important;
+}
+.culture-banner.has-photo { min-height: 150px; align-items: flex-end !important; padding: 16px !important; }
+.culture-banner.has-photo .culture-photo { display: block; animation: culturePhotoIn 280ms ease-out both; }
+.culture-banner.has-photo::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(90deg, var(--ban) 0%, color-mix(in srgb, var(--ban) 82%, transparent) 42%, color-mix(in srgb, var(--ban) 28%, transparent) 68%, transparent 86%),
+              linear-gradient(0deg, color-mix(in srgb, var(--ban) 45%, transparent) 0%, transparent 55%); }
+.culture-banner.has-photo > div { position: relative; z-index: 1; }
+.culture-banner.has-photo > #culture-emoji { display: none !important; }
+.culture-banner.has-photo > div:last-child { max-width: min(66%, 420px); text-shadow: 0 1px 2px rgba(20, 6, 10, .55); }
+@keyframes culturePhotoIn { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .culture-banner.has-photo .culture-photo { animation: none; } }
+body.calm-motion .culture-banner.has-photo .culture-photo { animation: none; }
+@media (min-width: 700px) {
+  html:not(.km-land) .culture-banner.has-photo { min-height: 210px; padding: 24px !important; }
+  html:not(.km-land) .culture-banner.has-photo .culture-photo { left: auto; right: 0; width: 58%; object-position: 50% 50%; border-radius: 0; }
+  html:not(.km-land) .culture-banner.has-photo::after { background: linear-gradient(90deg, var(--ban) 0%, var(--ban) 42%, color-mix(in srgb, var(--ban) 45%, transparent) 56%, transparent 72%); }
+  html:not(.km-land) .culture-banner.has-photo > div:last-child { max-width: 40%; }
+  html:not(.km-land) .culture-banner.has-photo #culture-title { font-size: 22px !important; }
+}
+/* календарь: карточки «Скоро» с фото праздника сверху */
+.cal-up-card.has-photo { padding-top: 0 !important; overflow: hidden !important; }
+.cal-up-photo { display: block; width: calc(100% + 24px); max-width: none; margin: 0 -12px 10px; height: 78px; object-fit: cover; object-position: 78% 50%; }
+.cal-up-card.has-photo .cal-up-emoji { display: none; }
+
+/* ГЛАВНАЯ · «Фокус-таймер»: у залитой плитки рамка карточки (.card ставит её через !important) рисовалась
+   тёмной линией между заливкой и нижней кромкой — заметно в тёмных темах в углах. Заливка теперь идёт и под рамкой. */
+#screen-home .card[onclick="openFocusRoom()"] { border-color: transparent !important; background-origin: border-box !important; background-clip: border-box !important; }
+
+/* ПРОФИЛЬ · короче (09.12.2026): аватар и данные в две колонки, календарь серии — текущая неделя (месяц по чипу),
+   «Мои слова / Слова из уроков / Учёба в Корее» — три плитки в ряд, закрытые ДЗ свёрнуты под «Показать все». */
+#screen-profile .profile-id { display: grid; grid-template-columns: 96px minmax(0, auto); justify-content: center; column-gap: 16px; row-gap: 8px; align-items: center; text-align: left !important; margin-bottom: 16px !important; }
+#screen-profile .profile-id > :is(#profile-plan-top, #profile-level-slot) { grid-column: 1 / -1; justify-self: center; text-align: center; }
+#screen-profile .profile-id > .profile-id-ava { grid-column: 1; grid-row: 1 / span 2; margin: 0 !important; align-self: center; }
+#screen-profile .profile-id > :not(.profile-id-ava) { grid-column: 2; justify-self: start; margin-top: 0 !important; max-width: 100%; min-width: 0; }
+#screen-profile .profile-id > #profile-email { overflow-wrap: anywhere; align-self: end; font-size: 13px !important; }
+#screen-profile .profile-id > #profile-edit-btn { align-self: start; }
+#screen-profile .profile-id > :empty { display: none; }
+#streak-cal.sc-collapsed > .sc-x { display: none; }
+#profile-month-chip { transition: background 220ms ease-out; user-select: none; white-space: nowrap; flex-shrink: 0; margin-left: 8px; }
+/* узкий экран / длинные переводы: «смотреть ранги» уходит на вторую строку, а не наезжает на название ранга */
+#screen-profile #profile-content > [onclick="showRanksList()"] > div:first-child { flex-wrap: wrap; row-gap: 8px; }
+#screen-profile #profile-content > [onclick="showRanksList()"] > div:first-child > .chip { margin-left: auto; }
+#screen-profile .ach-card-head > [onclick] { padding: 10px 4px 10px 14px; margin: -10px -4px -10px 0; }
+.hw-more-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; padding: 10px 14px; border-radius: 14px; border: 1px dashed var(--line-strong); background: transparent; color: var(--coral); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: background 220ms ease-out, border-color 220ms ease-out; }
+.hw-more-btn:hover { background: var(--blush); border-color: var(--coral); }
+.hw-more-btn i { font-size: 10px; }
+
+/* ПРОФИЛЬ · три плитки в ряд: значок сверху по центру, подпись под ним (10.12.2026) */
+#screen-profile .profile-quick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin-top: 20px; }
+#screen-profile .profile-quick > .card { margin-top: 0 !important; flex-direction: column; align-items: center !important; justify-content: flex-start; text-align: center; gap: 9px !important; padding: 14px 8px 13px !important; min-width: 0; }
+#screen-profile .profile-quick > .card > div:first-child { width: 46px !important; height: 46px !important; border-radius: 15px !important; font-size: 22px !important; }
+#screen-profile .profile-quick > .card > div:nth-child(2) { flex: 0 1 auto !important; width: 100%; }
+#screen-profile .profile-quick > .card > div:nth-child(2) > div:first-child { font-size: 12.5px !important; line-height: 1.2; text-wrap: balance; overflow-wrap: break-word; }
+#screen-profile .profile-quick > .card > div:nth-child(2) > div:last-child { display: none; }
+#screen-profile .profile-quick > .card > i { display: none; }
+@media (min-width: 600px) {
+  #screen-profile .profile-quick > .card { padding: 16px 12px 14px !important; }
+  #screen-profile .profile-quick > .card > div:nth-child(2) > div:first-child { font-size: 14px !important; }
+  #screen-profile .profile-quick > .card > div:nth-child(2) > div:last-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px !important; line-height: 1.3; margin-top: 3px !important; }
+}
+
+/* ПРОФИЛЬ · «Достижения» в карточке: счёт, полоска, полученные + ближайшие следующие (10.12.2026) */
+#screen-profile .ach-card { padding: 14px 14px 12px; }
+.ach-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.ach-card-bar { margin-bottom: 13px; }
+.ach-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(46px, 1fr); gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 1px 3px; -webkit-overflow-scrolling: touch; }
+.ach-strip::-webkit-scrollbar { display: none; }
+.ach-tile { appearance: none; -webkit-appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; color: var(--berry); -webkit-tap-highlight-color: transparent; }
+.ach-tile-ico { width: min(54px, 100%); aspect-ratio: 1; box-sizing: border-box; border-radius: 17px; display: flex; align-items: center; justify-content: center; font-size: 25px; line-height: 1; transition: transform 220ms ease-out; }
+.ach-tile.is-got .ach-tile-ico { background: linear-gradient(155deg, color-mix(in srgb, var(--gold) 34%, var(--card)), color-mix(in srgb, var(--coral) 26%, var(--card))); border: 1.5px solid color-mix(in srgb, var(--coral) 42%, var(--card)); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 5px 12px -7px rgba(var(--accent-rgb),.6); }
+.ach-tile.is-locked .ach-tile-ico { background: var(--cream); border: 1.5px dashed var(--line-strong); }
+.ach-tile.is-locked .ach-tile-ico { filter: grayscale(.9); opacity: .62; }
+.ach-tile-name { font-size: 9.5px; font-weight: 600; line-height: 1.15; text-align: center; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; }
+.ach-tile.is-locked .ach-tile-name { color: var(--soft); }
+.ach-tile-prog { width: 38px; height: 3px; border-radius: 999px; background: rgba(var(--rose-rgb),.28); overflow: hidden; }
+.ach-tile-prog > i { display: block; height: 100%; background: var(--coral); border-radius: 999px; }
+.ach-tile:active .ach-tile-ico { transform: scale(.94); }
+.ach-tile:focus-visible { outline: 2px solid var(--coral); outline-offset: 3px; border-radius: 12px; }
+#sticker-shelf-slot:not(:empty) { margin-top: 4px; }
+
+/* Просьба об отзыве в Google Play */
+.rv-card { max-width: 372px; text-align: center; position: relative; }
+.rv-x { position: absolute; top: 6px; right: 8px; width: 44px; height: 44px; border: 0; background: none; font: inherit; font-size: 26px; line-height: 1; color: var(--soft); cursor: pointer; }
+.rv-stars { display: flex; justify-content: center; gap: 7px; font-size: 30px; color: #F2B01E; margin-top: 8px; }
+.rv-stars > i { animation: rvStar 420ms ease-out both; }
+.rv-stars > i:nth-child(2) { animation-delay: 70ms; } .rv-stars > i:nth-child(3) { animation-delay: 140ms; }
+.rv-stars > i:nth-child(4) { animation-delay: 210ms; } .rv-stars > i:nth-child(5) { animation-delay: 280ms; }
+@keyframes rvStar { from { opacity: 0; transform: translateY(6px) scale(.7); } to { opacity: 1; transform: none; } }
+.rv-title { font-size: 22px; color: var(--berry); margin-top: 14px; line-height: 1.25; text-wrap: balance; }
+.rv-body { font-size: 13.5px; color: var(--soft); margin-top: 10px; line-height: 1.6; }
+.rv-go { margin-top: 18px; font-size: 15px; padding: 14px; }
+.rv-later { margin-top: 8px; min-height: 44px; }
+@media (prefers-reduced-motion: reduce) { .rv-stars > i { animation: none; } }
+body.calm-motion .rv-stars > i { animation: none; }
+
+/* ТЕЛЕФОН ЛЁЖА · профиль после сокращения: три плитки — одна область, тарифа и второй кнопки приглашения в сетке больше нет */
+@media (min-width: 640px) {
+  html.km-land #screen-profile:not(.admin-mode) #profile-content:not([style*="none"]) {
+    grid-template-areas:
+      "guest  guest"
+      "avatar dict"
+      "avatar level"
+      "streak stats"
+      "streak chart"
+      "ach    ach"
+      "quick  quick"
+      "hw     hw"
+      "invite invite"
+      "share  share"
+      "logout logout";
+  }
+  html.km-land #screen-profile:not(.admin-mode) #profile-content > .profile-quick { grid-area: quick; }
+}
+html.km-land #profile-month-chip { letter-spacing: .03em; padding-left: 9px; padding-right: 9px; }
+
+/* ПРОФИЛЬ · кнопки (10.12.2026): «Словарь-переводчик» залитой строкой с меткой ИИ, карточка уровня,
+   три цветные плитки, единые «пилюли» (редактировать · тариф · уровень корейского · тест). Цвета — от темы. */
+#screen-profile .card.pf-dict, #screen-profile .card.pf-dict:hover { background: var(--grad-coral) !important; background-origin: border-box !important; background-clip: border-box !important; border-color: transparent !important; box-shadow: 0 var(--duo-lip) 0 color-mix(in srgb, var(--coral) 62%, #000), 0 14px 26px -16px rgba(var(--shade-rgb),.55) !important; color: #fff; }
+#screen-profile .pf-dict > div:first-child { background: rgba(255,255,255,.2) !important; border: 1px solid rgba(255,255,255,.36); box-shadow: none !important; }
+#screen-profile .pf-dict .pf-dict-title { color: #fff !important; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; line-height: 1.2; font-size: 15px !important; }
+#screen-profile .pf-dict .pf-dict-title + div { color: rgba(255,255,255,.9) !important; margin-top: 4px !important; }
+#screen-profile .pf-dict > i { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: #fff; color: var(--coral) !important; display: flex; align-items: center; justify-content: center; font-size: 11px !important; }
+body.theme-dark #screen-profile .pf-dict > i { background: rgba(255,255,255,.92); color: #2A2A2E !important; }
+.pf-ai { display: inline-flex; align-items: center; gap: 3px; font-size: 9.5px; font-weight: 800; letter-spacing: .06em; line-height: 1; padding: 3px 6px; border-radius: 999px; background: rgba(255,255,255,.22); border: 1px solid rgba(255,255,255,.42); color: #fff; white-space: nowrap; }
+.pf-ai::before { content: '\2728'; font-size: 9px; }
+
+#screen-profile .pf-level #profile-rank-emoji { width: 42px; height: 42px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 14px; background: var(--card); font-size: 23px !important; line-height: 1; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--coral) 24%, var(--card)), 0 3px 0 color-mix(in srgb, var(--coral) 18%, var(--card)); }
+#screen-profile .pf-level #profile-rank-label { font-size: 15px !important; font-weight: 800 !important; line-height: 1.2; }
+#screen-profile .pf-level > div:nth-child(2) { height: 10px !important; background: color-mix(in srgb, var(--coral) 14%, var(--card)) !important; }
+
+#screen-profile .profile-quick > .card { --q: var(--coral); }
+#screen-profile .profile-quick > .card[onclick="switchScreen('lessonwords')"] { --q: #3E8B4F; }
+#screen-profile .profile-quick > .card[onclick="openStudyKr()"] { --q: #2470B4; }
+#screen-profile .profile-quick > .card, #screen-profile .profile-quick > .card.card-press:hover { background: linear-gradient(165deg, color-mix(in srgb, var(--q) 17%, var(--card)) 0%, var(--card) 78%) !important; border-color: color-mix(in srgb, var(--q) 32%, var(--card)) !important; box-shadow: 0 var(--duo-lip) 0 color-mix(in srgb, var(--q) 32%, var(--card)) !important; }
+#screen-profile .profile-quick > .card > div:first-child { width: 52px !important; height: 52px !important; border-radius: 17px !important; font-size: 25px !important; box-shadow: 0 7px 14px -7px color-mix(in srgb, var(--q) 75%, transparent), inset 0 1px 0 rgba(255,255,255,.35) !important; }
+#screen-profile .profile-quick > .card { padding: 16px 8px 14px !important; gap: 10px !important; }
+
+#screen-profile :is(#profile-edit-btn, .profile-plan-chip, .pf-pill) { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; max-width: 100%; padding: 7px 14px; border-radius: 999px; font-family: inherit; font-size: 12.5px; font-weight: 700; line-height: 1.2; cursor: pointer; color: var(--berry); background: var(--card); border: 1.5px solid color-mix(in srgb, var(--coral) 30%, var(--card)); box-shadow: 0 2.5px 0 color-mix(in srgb, var(--coral) 22%, var(--card)); transition: transform 200ms ease-out, box-shadow 200ms ease-out, border-color 200ms ease-out; -webkit-tap-highlight-color: transparent; }
+#screen-profile :is(#profile-edit-btn, .profile-plan-chip, .pf-pill):hover { border-color: color-mix(in srgb, var(--coral) 60%, var(--card)); transform: none; }
+#screen-profile :is(#profile-edit-btn, .profile-plan-chip, .pf-pill):active { transform: translateY(2px); box-shadow: 0 0 0 transparent; }
+#screen-profile #profile-edit-btn i, #screen-profile .pf-pill-level i { font-size: 10px; color: var(--coral); }
+#screen-profile .profile-plan-chip { background: linear-gradient(135deg, color-mix(in srgb, var(--coral) 13%, var(--card)), var(--card)); }
+#screen-profile .profile-plan-chip.paid { color: var(--coral); border-color: color-mix(in srgb, var(--coral) 55%, var(--card)); }
+#screen-profile .pf-pill-cap { font-size: 11.5px; font-weight: 500; color: var(--soft); }
+#screen-profile .pf-pill-test { color: var(--coral); background: color-mix(in srgb, var(--coral) 9%, var(--card)); }
+#screen-profile #profile-level-slot { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#screen-profile #profile-level-slot:empty { display: none; }
+body.calm-motion #screen-profile :is(#profile-edit-btn, .profile-plan-chip, .pf-pill) { transition: none; }
+#screen-profile #profile-content > [onclick="showRanksList()"] > div:first-child > div:first-child { flex: 0 0 auto; max-width: 100%; }
+
+/* ПРОФИЛЬ · тариф, срок, уровень и тест — ровной сеткой 2×2 вместо столбика разных по ширине кнопок */
+#screen-profile .profile-id { grid-template-columns: 96px minmax(0, 1fr); justify-content: stretch; width: min(100%, 420px); margin-left: auto !important; margin-right: auto !important; }
+#screen-profile .profile-id > :is(#profile-plan-top, #profile-level-slot) { justify-self: stretch; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 0 !important; }
+#screen-profile .profile-id > #profile-plan-top { margin-top: 6px !important; }
+#screen-profile .profile-id > :is(#profile-plan-top, #profile-level-slot):empty { display: none; }
+#screen-profile #profile-plan-top > .profile-plan-top-row { display: contents; }
+#screen-profile #profile-content .profile-id :is(.profile-plan-chip, .plan-countdown, .pf-pill) { width: 100%; min-height: 52px; margin: 0 !important; padding: 8px 12px; border-radius: 16px; box-sizing: border-box; justify-content: flex-start; text-align: left; gap: 9px; white-space: normal; }
+#screen-profile #profile-content .profile-id :is(.plan-countdown, .pf-pill-test) { justify-content: center; text-align: center; }
+#screen-profile #profile-content .profile-id .profile-plan-chip:only-child { grid-column: 1 / -1; }
+#screen-profile .profile-id .plan-countdown { display: inline-flex; align-items: center; font-size: 12.5px; font-weight: 800; line-height: 1.2; }
+.pf-tile-emo { font-size: 20px; line-height: 1; flex-shrink: 0; }
+.pf-tile-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.pf-tile-tx > .pf-pill-cap { font-size: 10.5px !important; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-tile-val { font-size: 13px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+#screen-profile .profile-id :is(.profile-plan-chip, .pf-pill-level) > i { flex-shrink: 0; font-size: 10px; color: var(--coral); opacity: .85; }

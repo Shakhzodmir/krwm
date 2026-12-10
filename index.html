@@ -91,11 +91,11 @@
      вводят анимации из styles.css, поэтому без «мигания»; логотип не трогаем (fanUnfurl). -->
 <style>#intro{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;background:radial-gradient(120% 90% at 50% 35%,#FFFCF8 0%,#FFF4F0 38%,#FBE8EA 78%,#F2D5DA 100%)}#intro>.intro-tagline,#intro>.intro-subline,#intro>.intro-cta{opacity:0}</style>
 
-<link rel="stylesheet" href="styles.css?v=1731e94c1a">
+<link rel="stylesheet" href="styles.css?v=3931255afe">
 
 <!-- Предзагрузка тяжёлого JS: скачивание стартует сразу, параллельно с CSS/шрифтами -->
 <link rel="preload" href="assets/textbook/textbook-data.js?v=1078521831" as="script">
-<link rel="preload" href="app.js?v=5cca25dbd8" as="script">
+<link rel="preload" href="app.js?v=8a62a961fd" as="script">
 </head>
 
 <body>
@@ -234,6 +234,7 @@
     <!-- Cultural Banner -->
     <div style="padding: 4px 20px 16px;">
       <div onclick="showCalendar()" class="card card-press culture-banner" style="background: linear-gradient(135deg, var(--coral), var(--berry)); border:none; color: #fff; padding: 18px; display: flex; gap: 14px; align-items: center;">
+        <img id="culture-photo" class="culture-photo" alt="" width="1200" height="600" decoding="async">
         <div id="culture-emoji" style="width:48px; height:48px; flex-shrink:0; border-radius: 14px; background: rgba(255,255,255,.22); backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: center; font-size: 28px;">🎏</div>
         <div style="flex:1; min-width: 0;">
           <div style="display:flex; align-items:center; gap:8px; opacity:.92;">
@@ -947,16 +948,16 @@
         </div>
       </div>
       <!-- Словарь-переводчик (ИИ) — в самом верху профиля, чтобы находился сразу -->
-      <div onclick="switchScreen('dict')" class="card card-press profile-student-only" style="margin-bottom: 18px; display:flex; align-items:center; gap:14px; cursor:pointer; padding:18px 18px;">
+      <div onclick="switchScreen('dict')" class="card card-press pf-dict profile-student-only" style="margin-bottom: 18px; display:flex; align-items:center; gap:14px; cursor:pointer; padding:18px 18px;">
         <div style="width:52px; height:52px; flex-shrink:0; border-radius:16px; background:var(--dict-ico-bg, linear-gradient(140deg,#E08AA0 0%,#BC4B5E 100%)); color:#fff; display:flex; align-items:center; justify-content:center; font-size:24px;">🔎</div>
         <div style="flex:1; min-width:0;">
-          <div style="font-weight:800; color:var(--berry); font-size:16px;" data-i18n="profile.dict">Словарь-переводчик</div>
+          <div class="pf-dict-title" style="font-weight:800; color:var(--berry); font-size:16px;"><span data-i18n="profile.dict">Словарь-переводчик</span> <span class="pf-ai" data-i18n="profile.dict.ai">ИИ</span></div>
           <div style="font-size:12px; color:var(--soft); margin-top:2px;" data-i18n="profile.dict.sub">Слово или грамматика → перевод, примеры</div>
         </div>
         <i class="fa-solid fa-chevron-right" style="color:var(--coral); font-size:14px;"></i>
       </div>
-      <div style="text-align:center; margin-bottom: 20px;">
-        <div style="position:relative; width:96px; height:96px; margin: 0 auto;">
+      <div class="profile-id" style="text-align:center; margin-bottom: 20px;">
+        <div class="profile-id-ava" style="position:relative; width:96px; height:96px; margin: 0 auto;">
           <div class="placeholder-img" style="width:96px; height:96px; border-radius:50%; border: 3px solid var(--rose); font-size: 32px; box-shadow: var(--shadow-md), inset 0 0 0 4px white;">👧🏻</div>
           <button onclick="document.getElementById('avatar-file').click()" style="position:absolute; bottom: -2px; right: -2px; width:34px; height:34px; background: var(--grad-coral); border:2px solid white; border-radius:50%; color: white; font-size: 13px; box-shadow: var(--shadow-md); cursor:pointer;"><i class="fa-solid fa-camera"></i></button>
           <input type="file" accept="image/*" id="avatar-file" style="display:none;" onchange="changeAvatar(event)">
@@ -968,7 +969,7 @@
       </div>
 
       <!-- Level card -->
-      <div onclick="showRanksList()" class="card card-padded card-press profile-student-only" style="margin-bottom:14px; cursor:pointer; background: linear-gradient(135deg, var(--blush), var(--paper));">
+      <div onclick="showRanksList()" class="card card-padded card-press pf-level profile-student-only" style="margin-bottom:14px; cursor:pointer; background: linear-gradient(135deg, var(--blush), var(--paper));">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
           <div style="display:flex; align-items:center; gap:10px;">
             <span id="profile-rank-emoji" style="font-size:26px;">🌱</span>
@@ -996,11 +997,14 @@
 
       <!-- Achievements (student only) -->
       <div class="profile-student-only">
-        <div style="display:flex; justify-content:space-between; align-items:center; padding: 0 4px; margin-bottom: 10px;">
-          <div style="font-size: 10px; letter-spacing: 0.2em; color: var(--soft);"><span data-i18n="profile.ach">ДОСТИЖЕНИЯ</span> <span id="ach-count" style="color:var(--coral); font-weight:700; letter-spacing:.04em;">0/0</span></div>
-          <span onclick="showAllAchievements()" style="font-size: 11px; color: var(--coral); font-weight: 600; cursor: pointer;" data-i18n="profile.all">Все →</span>
+        <div class="card card-padded ach-card">
+          <div class="ach-card-head">
+            <div style="font-size: 10px; letter-spacing: 0.2em; color: var(--soft);"><span data-i18n="profile.ach">ДОСТИЖЕНИЯ</span> <span id="ach-count" style="color:var(--coral); font-weight:700; letter-spacing:.04em;">0/0</span></div>
+            <span onclick="showAllAchievements()" style="font-size: 11px; color: var(--coral); font-weight: 600; cursor: pointer;" data-i18n="profile.all">Все →</span>
+          </div>
+          <div class="progress ach-card-bar"><i id="ach-bar" style="width:0%"></i></div>
+          <div id="ach-strip" class="ach-strip"></div>
         </div>
-        <div id="ach-strip" class="scroll-x"></div>
         <div id="sticker-shelf-slot"></div>
       </div>
 
@@ -1023,6 +1027,7 @@
       <!-- Weekly XP chart (student only) -->
       <div class="profile-student-only" id="weekly-xp-chart" style="margin-top: 20px;"></div>
 
+      <div class="profile-quick">
       <!-- My words: opens the full-screen personal dictionary (акцентная карточка) -->
       <div onclick="switchScreen('words')" class="card card-press profile-words-card profile-student-only" style="margin-top: 22px; display:flex; align-items:center; gap:14px; cursor:pointer; padding:18px 18px;">
         <div style="width:52px; height:52px; flex-shrink:0; border-radius:16px; background:var(--grad-coral); color:#fff; display:flex; align-items:center; justify-content:center; font-size:24px; box-shadow:0 6px 16px -5px rgba(var(--accent-rgb),.55);">🌸</div>
@@ -1053,6 +1058,8 @@
         <i class="fa-solid fa-chevron-right" style="color:var(--coral); font-size:14px;"></i>
       </div>
 
+      </div><!-- /profile-quick -->
+
       <!-- Homework (student only) -->
       <div class="profile-student-only" style="margin-top: 22px;">
         <div style="font-size: 10px; letter-spacing: 0.2em; color: var(--soft); padding: 0 4px; margin-bottom: 10px;" data-i18n="profile.homework">ДОМАШНЕЕ ЗАДАНИЕ</div>
@@ -1063,15 +1070,12 @@
       <div id="profile-admin-settings" class="profile-admin-only" style="margin-top: 20px;"></div>
 
       <!-- Tariff plan (student only) — внизу профиля -->
-      <div id="profile-plan-slot" class="profile-student-only" style="margin-top:22px;"></div>
+      <div id="profile-plan-slot" class="profile-student-only" hidden style="display:none !important;"></div>
       <!-- «Пригласи друга» (ФАЗА B1, dynamic) -->
       <div id="profile-invite-slot" class="profile-student-only"></div>
 
       <button onclick="shareProgress()" class="btn btn-primary btn-block profile-student-only" style="margin-top: 14px;">
         <i class="fa-solid fa-share-alt"></i> <span data-i18n="profile.share">Поделиться прогрессом</span>
-      </button>
-      <button onclick="shareInviteLink()" class="btn btn-rose btn-block profile-student-only" style="margin-top: 10px;" data-i18n="profile.invite">
-        💌 Пригласить друга · +200 XP обоим
       </button>
       <!-- Выход из аккаунта — заметной кнопкой прямо на профиле (не только в Настройках) -->
       <button onclick="logoutUser()" class="btn btn-block profile-student-only profile-logout-btn" style="margin-top: 16px;">
@@ -1345,10 +1349,10 @@
 <script>window.KM_V = {"assets/topik/exams-data.js":"ab71b27afb","assets/i18n/dc-en.js":"550107205e","assets/i18n/dc-uz.js":"2b43693d06","assets/i18n/dc-kk.js":"d4dd663aee"};</script>
 <script src="assets/textbook/textbook-data.js?v=1078521831"></script>
 <script src="assets/komdori/komdori.js?v=e233334a8b"></script>
-<script src="assets/i18n/ui.js?v=79678297fb"></script>
-<script src="assets/i18n/ui-kk.js?v=8eb009cf7f"></script>
+<script src="assets/i18n/ui.js?v=df2ec3a7bc"></script>
+<script src="assets/i18n/ui-kk.js?v=d5a4d02bc2"></script>
 <script src="assets/data/reference.js?v=a3533af040"></script>
-<script src="app.js?v=5cca25dbd8"></script>
+<script src="app.js?v=8a62a961fd"></script>
 
 </body>
 </html>
