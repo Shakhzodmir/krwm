@@ -1473,7 +1473,9 @@
 
 
   // ── Modals ──
-  // ── Korean holidays 2026 (fixed + lunar approximations) ──
+  // ── Праздники Кореи. Ключи 'MM-DD' ниже — даты 2026 года; они же — имена фото (assets/holidays/MM-DD.webp).
+  //    Соллаль, День рождения Будды и Чхусок — по лунному календарю, каждый год в другой день:
+  //    настоящие даты года даёт kmHolidaysFor(year) по таблице KM_LUNAR. ──
   const koreanHolidays = {
     '01-01': { ko: '신정',           ru: 'Новый год',           en: 'New Year',                 uz: 'Yangi yil',                  kk: 'Жаңа жыл',                   emoji: '🎊' },
     '02-16': { ko: '설날 연휴',       ru: 'Канун Соллаль',        en: 'Seollal eve',              uz: 'Seollal arafasi',            kk: 'Соллаль қарсаңы',            emoji: '🥮' },
@@ -1497,6 +1499,33 @@
     '12-25': { ko: '성탄절',          ru: 'Рождество',             en: 'Christmas',                uz: 'Rojdestvo',                  kk: 'Рождество',                  emoji: '🎄' },
     '12-31': { ko: '제야',            ru: 'Канун Нового года',    en: 'New Year’s Eve',           uz: 'Yangi yil arafasi',          kk: 'Жаңа жыл қарсаңы',           emoji: '🔔' }
   };
+  // Лунные праздники по годам (главный день; у Соллаля и Чхусока ещё день до и день после).
+  // Источник — «월력요항» (우주항공청): 2026 и 2027 официальные, 2028 — расчёт по лунному календарю KASI.
+  // ⚠ До конца 2028 дописать 2029. Года нет в таблице — берём последний известный (даты будут примерными).
+  const KM_LUNAR = {
+    2026: { seollal: '02-17', buddha: '05-24', chuseok: '09-25' },
+    2027: { seollal: '02-07', buddha: '05-13', chuseok: '09-15' },
+    2028: { seollal: '01-27', buddha: '05-02', chuseok: '10-03' }
+  };
+  const KM_LUNAR_BASE = { '02-16': ['seollal', -1], '02-17': ['seollal', 0], '02-18': ['seollal', 1], '05-24': ['buddha', 0], '09-24': ['chuseok', -1], '09-25': ['chuseok', 0], '09-26': ['chuseok', 1] };
+  const _kmHolCache = {};
+  // Праздники конкретного года: { 'MM-DD': { ...праздник, pk: ключ фото } }
+  function kmHolidaysFor(year) {
+    if (_kmHolCache[year]) return _kmHolCache[year];
+    const years = Object.keys(KM_LUNAR).map(Number).sort((a, b) => a - b);
+    const lunar = KM_LUNAR[year] || KM_LUNAR[year < years[0] ? years[0] : years[years.length - 1]];
+    const out = {}, moved = {};
+    Object.entries(koreanHolidays).forEach(([key, h]) => {
+      const lb = KM_LUNAR_BASE[key];
+      if (!lb) { out[key] = Object.assign({ pk: key }, h); return; }
+      const [mm, dd] = lunar[lb[0]].split('-').map(n => parseInt(n, 10));
+      const d = new Date(year, mm - 1, dd + lb[1]);
+      moved[String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')] = Object.assign({ pk: key }, h);
+    });
+    // Лунный праздник совпал с обычным (2028: Чхусок = 3 октября) — в этот день показываем лунный
+    Object.assign(out, moved);
+    return (_kmHolCache[year] = out);
+  }
   const monthsRu = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
   // Родительный падеж — для конструкции «число + месяц» («26 июля», не «26 июль»).
   const monthsRuGen = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
@@ -1567,12 +1596,13 @@
   // ── Compute upcoming holidays from TODAY ──
   function computeUpcoming(limit) {
     const todayDate = new Date(TODAY.y, TODAY.m, TODAY.d);
-    return Object.entries(koreanHolidays).map(([key, h]) => {
+    // Этот год + следующий: в декабре «ближайшие» — уже январские и февральские, с датами нового года
+    return [TODAY.y, TODAY.y + 1].flatMap(year => Object.entries(kmHolidaysFor(year)).map(([key, h]) => {
       const [mm, dd] = key.split('-').map(n => parseInt(n, 10));
-      const date = new Date(TODAY.y, mm - 1, dd);
+      const date = new Date(year, mm - 1, dd);
       const diff = Math.round((date - todayDate) / 86400000);
-      return { key, h, mm, dd, diff };
-    })
+      return { key, h, mm, dd, diff, year };
+    }))
     .filter(x => x.diff >= 0)
     .sort((a, b) => a.diff - b.diff)
     .slice(0, limit);
@@ -1604,7 +1634,7 @@
     const photoEl = document.getElementById('culture-photo');
     if (photoEl) {
       const k0 = String(mm).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
-      const pk = KM_HOLIDAY_PHOTO_ALIAS[k0] || k0;
+      const pk = KM_HOLIDAY_PHOTO_ALIAS[h.pk || k0] || h.pk || k0;
       const ban = photoEl.closest('.culture-banner');
       if (KM_HOLIDAY_PHOTOS.includes(pk)) {
         const src = 'assets/holidays/' + pk + '.webp';
@@ -1638,8 +1668,8 @@
     const upcomingCards = upcoming.map(u => {
       const todayMark = u.diff === 0;
       return `
-        <div onclick="showHolidayInfo('${u.key}')" class="card card-press cal-up-card${kmHolidayPhoto(u.key) ? ' has-photo' : ''}" style="padding:12px 12px 10px;">
-          ${kmHolidayPhoto(u.key) ? `<img class="cal-up-photo" src="${kmHolidayPhoto(u.key)}" alt="" width="1200" height="600" loading="lazy" decoding="async" onerror="this.parentNode.classList.remove('has-photo'); this.remove();">` : ''}
+        <div onclick="showHolidayInfo('${u.key}', ${u.year})" class="card card-press cal-up-card${kmHolidayPhoto(u.h.pk) ? ' has-photo' : ''}" style="padding:12px 12px 10px;">
+          ${kmHolidayPhoto(u.h.pk) ? `<img class="cal-up-photo" src="${kmHolidayPhoto(u.h.pk)}" alt="" width="1200" height="600" loading="lazy" decoding="async" onerror="this.parentNode.classList.remove('has-photo'); this.remove();">` : ''}
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
             <span class="cal-up-emoji" style="font-size:22px; line-height:1;">${u.h.emoji}</span>
             ${todayMark ? `<span class="chip chip-coral" style="font-size:8px; padding:2px 7px;">${t('cal.today')}</span>` : ''}
@@ -1752,7 +1782,7 @@
     for (let i = 0; i < firstDow; i++) html += '<div></div>';
     for (let d = 1; d <= daysInMonth; d++) {
       const key = `${String(calMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-      const h = koreanHolidays[key];
+      const h = kmHolidaysFor(calYear)[key];
       const wd = (firstDow + d - 1) % 7;
       const isWeekend = wd >= 5;
       const isToday = (calYear === TODAY.y && calMonth === TODAY.m && d === TODAY.d);
@@ -1778,7 +1808,7 @@
     grid.innerHTML = html;
 
     // Holiday list for this month
-    const monthHolidays = Object.entries(koreanHolidays)
+    const monthHolidays = Object.entries(kmHolidaysFor(calYear))
       .filter(([k]) => k.startsWith(String(calMonth+1).padStart(2,'0') + '-'))
       .sort(([a],[b]) => a.localeCompare(b));
     if (monthHolidays.length === 0) {
@@ -1804,8 +1834,8 @@
     }
   }
 
-  function showHolidayInfo(key) {
-    const h = koreanHolidays[key];
+  function showHolidayInfo(key, year) {
+    const h = kmHolidaysFor(year || calYear)[key];
     if (!h) return;
     const [mm, dd] = key.split('-').map(n => parseInt(n,10));
     toast(`${h.emoji} <span class="ko">${h.ko}</span> · ${holidayName(h)} — ${dd} ${monthNameGen(mm-1)}`);
@@ -5047,7 +5077,7 @@
   // Версия сборки: держать ВРУЧНУЮ синхронной с ?v= в index.html при каждом деплое
   // (те же 3 места — stylesheet/preload/script). Используется тихим автообновлением
   // ниже — сама загрузка кода по-прежнему идёт через ?v=.
-  const APP_VERSION = '20261211a';
+  const APP_VERSION = '20261211b';
   // Версия отдельного файла = отпечаток его содержимого из index.html (window.KM_V, ставит
   // docs/perf/version.js). Файл не менялся — адрес тот же, браузер берёт его из кэша, а не
   // перекачивает после каждого обновления сайта. Нет отпечатка — версия сайта, как раньше.
