@@ -121,6 +121,12 @@
   const monthsKk = ['қаңтар','ақпан','наурыз','сәуір','мамыр','маусым','шілде','тамыз','қыркүйек','қазан','қараша','желтоқсан'];
   const weekdaysKkShort = ['Дс','Сс','Ср','Бс','Жм','Сб','Жс'];            // Пн..Вс
   const weekdaysKkLong = ['жексенбі','дүйсенбі','сейсенбі','сәрсенбі','бейсенбі','жұма','сенбі'];   // getDay(): 0 = воскресенье
+  // Узбекские названия: тоже свои массивы — в Chrome на ПК и в части WebView данных локали uz нет,
+  // и Intl отдаёт «M12 10, Thu» вместо «10-dekabr, payshanba»
+  const monthsUz = ['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
+  const monthsUzShort = ['yan','fev','mar','apr','may','iyn','iyl','avg','sen','okt','noy','dek'];
+  const weekdaysUzShort = ['Du','Se','Ch','Pa','Ju','Sh','Ya'];            // Пн..Вс
+  const weekdaysUzLong = ['yakshanba','dushanba','seshanba','chorshanba','payshanba','juma','shanba'];   // getDay(): 0 = воскресенье
   // Локаль для toLocale*String: kk → 'kk' (запасной путь, где даты не форматируются своими массивами)
   function _dateLoc() { return APP_LANG === 'uz' ? 'uz-Latn' : (APP_LANG === 'kk' ? 'kk' : (APP_LANG === 'en' ? 'en' : 'ru-RU')); }
   // Язык для сервера (токены пушей, ИИ-разговор): ru/en/uz; казахский пока идёт как ru — сервер казахских текстов не знает
@@ -1515,12 +1521,14 @@
       return short ? monthsRu[idx].toLowerCase().slice(0, 3) : monthsRu[idx];
     }
     if (APP_LANG === 'kk') return short ? monthsKk[idx].slice(0, 3) : monthsKk[idx];
+    if (APP_LANG === 'uz') return short ? monthsUzShort[idx] : monthsUz[idx];
     const loc = _dateLoc();
     return new Date(2000, idx, 1).toLocaleDateString(loc, { month: short ? 'short' : 'long' });
   }
   function weekdayShortList() {
     if (APP_LANG === 'ru' || typeof APP_LANG === 'undefined') return weekdaysRu;
     if (APP_LANG === 'kk') return weekdaysKkShort;
+    if (APP_LANG === 'uz') return weekdaysUzShort;
     const loc = _dateLoc();
     return [1, 2, 3, 4, 5, 6, 7].map(d => {              // 2024-01-01 = понедельник → Пн..Вс
       const s = new Date(2024, 0, d).toLocaleDateString(loc, { weekday: 'short' });
@@ -1530,6 +1538,7 @@
   function weekdayLongName(date) {
     if (APP_LANG === 'ru' || typeof APP_LANG === 'undefined') return weekdaysRuLong[date.getDay()];
     if (APP_LANG === 'kk') return weekdaysKkLong[date.getDay()];
+    if (APP_LANG === 'uz') return weekdaysUzLong[date.getDay()];
     const loc = _dateLoc();
     return date.toLocaleDateString(loc, { weekday: 'long' });
   }
@@ -3516,6 +3525,7 @@
     const d = new Date(ts);
     if (L === 'ru') return `${d.getDate()} ${monthsRuGen[d.getMonth()]}`;
     if (L === 'kk') return `${d.getDate()} ${monthsKk[d.getMonth()]}`;
+    if (L === 'uz') return `${d.getDate()}-${monthsUzShort[d.getMonth()]}`;
     return d.toLocaleDateString(_dateLoc(), { day: 'numeric', month: 'short' });
   }
 
@@ -5037,7 +5047,7 @@
   // Версия сборки: держать ВРУЧНУЮ синхронной с ?v= в index.html при каждом деплое
   // (те же 3 места — stylesheet/preload/script). Используется тихим автообновлением
   // ниже — сама загрузка кода по-прежнему идёт через ?v=.
-  const APP_VERSION = '20261210a';
+  const APP_VERSION = '20261211a';
   // Версия отдельного файла = отпечаток его содержимого из index.html (window.KM_V, ставит
   // docs/perf/version.js). Файл не менялся — адрес тот же, браузер берёт его из кэша, а не
   // перекачивает после каждого обновления сайта. Нет отпечатка — версия сайта, как раньше.
@@ -8708,6 +8718,7 @@
     const d = new Date(ts);
     if ((typeof APP_LANG === 'undefined') || APP_LANG === 'ru') return `${d.getDate()} ${monthsRuGen[d.getMonth()]} ${d.getFullYear()}`;
     if (APP_LANG === 'kk') return `${d.getDate()} ${monthsKk[d.getMonth()]} ${d.getFullYear()}`;
+    if (APP_LANG === 'uz') return `${d.getFullYear()}-yil ${d.getDate()}-${monthsUz[d.getMonth()]}`;
     return d.toLocaleDateString(_dateLoc(), { day: 'numeric', month: 'long', year: 'numeric' });
   }
   function openUserProfile(uid) {
@@ -10015,9 +10026,9 @@
   // ── Складной блок в Настройках: заголовок со сводкой, подробности по нажатию (плавно) ──
   // Состояние «раскрыто» держим в памяти (_setOpen): перерисовка карточки его не сбрасывает.
   const _setOpen = {};
-  function setFold(key, ico, title, summaryHtml, innerHtml, required) {
+  function setFold(key, ico, title, summaryHtml, innerHtml, required, cls) {
     const open = !!_setOpen[key];
-    return `<div class="set-fold${open ? ' open' : ''}${required ? ' set-fold--required' : ''}" data-fold="${key}">
+    return `<div class="set-fold${open ? ' open' : ''}${required ? ' set-fold--required' : ''}${cls ? ' ' + cls : ''}" data-fold="${key}">
       <button type="button" class="settings-row set-fold-head" aria-expanded="${open}" onclick="toggleSetFold('${key}')">
         <span class="settings-ico">${ico}</span>
         <span class="settings-tx">
@@ -10543,8 +10554,8 @@
   let _kmSrvOffsetKnown = false;     // SDK уже сообщил поправку (до этого _kmNow = часы телефона)
   function _kmNow() { return Date.now() + _kmSrvOffset; }
   function _bcLocale() { return APP_LANG === 'en' ? 'en-GB' : _dateLoc(); }
-  function _bcFmtDay(ts) { try { return new Date(ts).toLocaleDateString(_bcLocale(), { day: 'numeric', month: 'long' }); } catch (_) { return ''; } }
-  function _bcFmtDateTime(ts) { try { return new Date(ts).toLocaleString(_bcLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (_) { return ''; } }
+  function _bcFmtDay(ts) { if (APP_LANG === 'uz') { const d = new Date(ts); return isNaN(d) ? '' : `${d.getDate()}-${monthsUz[d.getMonth()]}`; } try { return new Date(ts).toLocaleDateString(_bcLocale(), { day: 'numeric', month: 'long' }); } catch (_) { return ''; } }
+  function _bcFmtDateTime(ts) { if (APP_LANG === 'uz') { const d = new Date(ts); return isNaN(d) ? '' : `${d.getDate()}-${monthsUzShort[d.getMonth()]}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; } try { return new Date(ts).toLocaleString(_bcLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (_) { return ''; } }
 
   // ── Рассылки из базы ──
   let _bcLive = {};          // id → рассылка из живого слушателя (3 последние)
@@ -11546,12 +11557,13 @@
     m.querySelector('.bell-settings').addEventListener('click', () => {
       m._nav = true;
       m.remove();
+      _setOpen.gStudy = true;       // раздел с уведомлениями — сразу раскрытым
       try { openSettingsModal(); } catch (_) { return; }
       setTimeout(() => {
         const k = document.querySelector('#settings-card .notif-kinds');
         const row = (k && k.previousElementSibling) || k;
         if (row) { try { row.scrollIntoView({ block: 'center' }); } catch (_) {} }
-      }, 60);
+      }, 320);
     });
     document.body.appendChild(m);
     _bellRenderList();
@@ -12414,36 +12426,43 @@
       </button>`;
     const sw = on => `<span class="switch ${on ? 'on' : ''}"></span>`;
     const chev = `<i class="fa-solid fa-chevron-right" style="color:var(--coral); font-size:11px;"></i>`;
-    slot.innerHTML = [
-      `<div class="theme-picker">
+    // ── Раскладка (10.12.2026): сверху — то, что меняют чаще всего (язык, звук, тёмная тема),
+    //    остальное — по разделам, каждый раскрывается по нажатию (setGroup). Незаполненные
+    //    обязательные пункты (страна, пол) остаются на виду, пока их не выберут. ──
+    const u = Store.get('user');
+    const isAdm = !!(u && u.isAdmin);
+    const grp = (key, ico, title, sub, inner) => inner.trim() ? setFold(key, ico, title, escHtml(sub), inner, false, 'set-group') : '';
+    const LANG_FLAG = { ru: 'ru', en: 'gb', uz: 'uz', kk: 'kz' };
+    const langHtml = `<div class="theme-picker">
         <div class="theme-picker-title">🌐 ${t('set.lang')} <span style="font-weight:500; color:var(--hush); font-size:10.5px;">— ${t('set.lang.sub')}</span></div>
         <div class="gender-pick-row" style="flex-wrap:wrap;">
-          ${I18N_LANGS.map(lng => `<button type="button" class="gender-opt ${APP_LANG === lng ? 'active' : ''}" style="flex:1 1 40%;" onclick="setAppLang('${lng}')">${I18N_LANG_NAMES[lng]}${lng === 'kk' ? kmNewChip(KM_KK_NEW_UNTIL) : ''}</button>`).join('')}
+          ${I18N_LANGS.map(lng => `<button type="button" class="gender-opt set-lang-opt ${APP_LANG === lng ? 'active' : ''}" style="flex:1 1 40%;" aria-pressed="${APP_LANG === lng}" onclick="setAppLang('${lng}')"><img class="cflag" src="assets/flags/${LANG_FLAG[lng] || 'gl'}.svg" alt="" width="20" height="15" decoding="async"><span>${I18N_LANG_NAMES[lng]}</span>${lng === 'kk' ? kmNewChip(KM_KK_NEW_UNTIL) : ''}</button>`).join('')}
         </div>
-      </div>`,
-      // Страна → цены в местной валюте. Не выбрана — рамка «обязательно» (как у пола)
-      // Страна → цены в местной валюте: свёрнуто, в сводке — выбранная страна; по нажатию — выбор
-      (Store.get('user') || {}).isAdmin ? '' : setFold('country', '🌍', t('country.pick'),
+      </div>`;
+    // Страна → цены в местной валюте: свёрнуто, в сводке — выбранная страна; по нажатию — выбор
+    const countryHtml = isAdm ? '' : setFold('country', '🌍', t('country.pick'),
         chosenCountry() ? `${flagImg(chosenCountry())} ${escHtml(countryName(chosenCountry()))}` : escHtml(t('set.country.none')),
         `<div class="gender-pick-sub">${t('country.pickSub')}</div>
         <div class="gender-pick-row country-row">
           ${COUNTRIES.map(cn => `<button type="button" class="gender-opt country-opt ${chosenCountry() === cn.code ? 'active' : ''}" aria-pressed="${chosenCountry() === cn.code}" onclick="pickCountryFold('${cn.code}')">${flagImg(cn.code)}<span>${countryName(cn.code)}</span></button>`).join('')}
-        </div>`, !chosenCountry()),
-      (Store.get('user') && !Store.get('user').guest && !Store.get('user').isAdmin) ? setFold('blocked', '🚫', t('block.title'), escHtml(blockedList().length ? t('block.count', { n: blockedList().length }) : t('block.none')),
-        `<div class="gender-pick-sub">${t('block.sub')}</div>${blockedList().length ? blockedList().map(b => `<div class="settings-row" style="cursor:default;"><span class="settings-tx"><span class="settings-title" style="display:block;">${escHtml(b.name || '—')}</span></span><button type="button" class="btn btn-ghost" style="padding:8px 12px; min-height:44px;" onclick="unblockUser('${jsStr(b.uid)}')">${t('block.unblock')}</button></div>`).join('') : ''}`, false) : '',
-      row('🔊', t('set.sound'), t('set.sound.sub'), sw(s.sound), "toggleSetting('sound')", 'sound'),
-      row('🐢', t('set.slow'), t('set.slow.sub'), sw(s.slowVoice), "toggleSetting('slowVoice')", 'slowVoice'),
-      `<div class="gender-pick">
-        <div class="gender-pick-title">🗣️ ${t('set.voice')} <span style="font-weight:500; color:var(--hush); font-size:10.5px;">${t('set.voice.note')}</span></div>
+        </div>`, !chosenCountry());
+    const blockedHtml = (u && !u.guest && !isAdm) ? setFold('blocked', '🚫', t('block.title'), escHtml(blockedList().length ? t('block.count', { n: blockedList().length }) : t('block.none')),
+        `<div class="gender-pick-sub">${t('block.sub')}</div>${blockedList().length ? blockedList().map(b => `<div class="settings-row" style="cursor:default;"><span class="settings-tx"><span class="settings-title" style="display:block;">${escHtml(b.name || '—')}</span></span><button type="button" class="btn btn-ghost" style="padding:8px 12px; min-height:44px;" onclick="unblockUser('${jsStr(b.uid)}')">${t('block.unblock')}</button></div>`).join('') : ''}`, false) : '';
+    // Пол: пока не выбран — кнопки на виду (нужен для обращений); выбран — свёрнуто, в сводке выбор
+    const gsel = userGender();
+    const genderBtns = `
         <div class="gender-pick-row">
-          <button type="button" class="gender-opt ${(s.voiceEngine || 'auto') === 'auto' ? 'active' : ''}" onclick="setVoiceEngine('auto')">${t('set.voice.auto')}</button>
-          <button type="button" class="gender-opt ${s.voiceEngine === 'device' ? 'active' : ''}" onclick="setVoiceEngine('device')">${t('set.voice.device')}</button>
-        </div>
-      </div>`,
-      row('🌸', t('set.petals'), t('set.petals.sub'), sw(s.petals), "toggleSetting('petals')", 'petals'),
-      row('🕊️', t('set.calm'), t('set.calm.sub'), sw(s.calmMotion), "toggleSetting('calmMotion')", 'calmMotion'),
-      row('🌙', t('set.dark'), t('set.dark.sub'), sw(s.darkTheme), "toggleSetting('darkTheme')", 'darkTheme'),
-      row('🌗', t('set.darkAuto'), t('set.darkAuto.sub'), sw(s.darkAuto), "toggleSetting('darkAuto')", 'darkAuto'),
+          <button type="button" class="gender-opt ${gsel === 'f' ? 'active' : ''}" onclick="setGender('f')">${t('set.gender.f')}</button>
+          <button type="button" class="gender-opt ${gsel === 'm' ? 'active' : ''}" onclick="setGender('m')">${t('set.gender.m')}</button>
+        </div>`;
+    const genderHtml = !gsel ? `<div class="gender-pick" data-required="1">
+        <div class="gender-pick-title">🧑 ${t('set.gender')} <span style="font-weight:500; color:var(--hush); font-size:10.5px;">${t('set.gender.note')}${t('set.gender.ask')}</span></div>${genderBtns}
+      </div>`
+      : setFold('gender', '🧑', t('set.gender'), escHtml(t(gsel === 'm' ? 'set.gender.m' : 'set.gender.f')), `<div class="gender-pick-sub">${t('set.gender.note')}</div>${genderBtns}`, false);
+    const countryTop = !isAdm && !chosenCountry();
+
+    // Оформление
+    const lookHtml = [
       `<div class="theme-picker">
         <div class="theme-picker-title">🎨 ${t('set.color')} <span style="font-weight:500; color:var(--hush); font-size:10.5px;">${t('set.color.note')}</span></div>
         <div class="theme-swatches">
@@ -12454,35 +12473,50 @@
             </button>`).join('')}
         </div>
       </div>`,
-      // Пол: пока не выбран — кнопки на виду (нужен для обращений); выбран — свёрнуто, в сводке выбор
-      (() => { const gsel = userGender(); const btns = `
+      row('🌗', t('set.darkAuto'), t('set.darkAuto.sub'), sw(s.darkAuto), "toggleSetting('darkAuto')", 'darkAuto'),
+      row('🌸', t('set.petals'), t('set.petals.sub'), sw(s.petals), "toggleSetting('petals')", 'petals'),
+      row('🕊️', t('set.calm'), t('set.calm.sub'), sw(s.calmMotion), "toggleSetting('calmMotion')", 'calmMotion')
+    ].join('');
+    // Голос
+    const voiceHtml = [
+      row('🐢', t('set.slow'), t('set.slow.sub'), sw(s.slowVoice), "toggleSetting('slowVoice')", 'slowVoice'),
+      `<div class="gender-pick">
+        <div class="gender-pick-title">🗣️ ${t('set.voice')} <span style="font-weight:500; color:var(--hush); font-size:10.5px;">${t('set.voice.note')}</span></div>
         <div class="gender-pick-row">
-          <button type="button" class="gender-opt ${gsel === 'f' ? 'active' : ''}" onclick="setGender('f')">${t('set.gender.f')}</button>
-          <button type="button" class="gender-opt ${gsel === 'm' ? 'active' : ''}" onclick="setGender('m')">${t('set.gender.m')}</button>
-        </div>`;
-        if (!gsel) return `<div class="gender-pick" data-required="1">
-        <div class="gender-pick-title">🧑 ${t('set.gender')} <span style="font-weight:500; color:var(--hush); font-size:10.5px;">${t('set.gender.note')}${t('set.gender.ask')}</span></div>${btns}
-      </div>`;
-        return setFold('gender', '🧑', t('set.gender'), escHtml(t(gsel === 'm' ? 'set.gender.m' : 'set.gender.f')), `<div class="gender-pick-sub">${t('set.gender.note')}</div>${btns}`, false);
-      })(),
-      ...((Store.get('user') && !Store.get('user').isAdmin) ? [
+          <button type="button" class="gender-opt ${(s.voiceEngine || 'auto') === 'auto' ? 'active' : ''}" onclick="setVoiceEngine('auto')">${t('set.voice.auto')}</button>
+          <button type="button" class="gender-opt ${s.voiceEngine === 'device' ? 'active' : ''}" onclick="setVoiceEngine('device')">${t('set.voice.device')}</button>
+        </div>
+      </div>`
+    ].join('');
+    // Цель и уведомления: статус этого устройства (веб / APK) + что присылать (настройка аккаунта)
+    const studyHtml = [
+      row('🎯', t('set.goal'), t('set.goal.sub'), chev, 'openDailyGoalSettings()'),
+      _kmNotifSettingsHtml(row, sw)
+    ].join('');
+    // Аккаунт
+    const accHtml = [
+      ...((u && !isAdm) ? [
         row('💎', t('set.plan'), t('set.plan.sub', { plan: `${PLANS[myPlanId()].emoji} ${PLANS[myPlanId()].name}` }), chev, "document.getElementById('settings-modal')?.remove(); openPlanPage()")
       ] : []),
-      // Публичные статьи сайта — обычные страницы вне приложения. Открываем в ТОМ ЖЕ окне (у установленного
-      // приложения нет вкладок), на самих страницах есть кнопка «Назад» (/assets/landing/back.js).
-      `<div class="theme-picker">
-        <div class="theme-picker-title">📚 ${t('set.articles')} <span style="font-weight:500; color:var(--hush); font-size:10.5px;">— ${t('set.articles.sub')}</span></div>
-        <div class="art-row">
-          <a class="art-link" href="/learn-korean/"><span class="art-ico" aria-hidden="true">🌱</span><span class="art-t">${t('art.learn.short')}</span></a>
-          <a class="art-link" href="/topik/"><span class="art-ico" aria-hidden="true">📝</span><span class="art-t">TOPIK</span></a>
-          <a class="art-link" href="/study-in-korea/"><span class="art-ico" aria-hidden="true">🎓</span><span class="art-t">${t('art.study')}</span></a>
-        </div>
-      </div>`,
+      countryTop ? '' : countryHtml,
+      gsel ? genderHtml : '',
+      ...(u ? [
+        row('✏️', t('set.editProfile'), t('set.editProfile.sub'), chev, "document.getElementById('settings-modal')?.remove(); showEditProfile()")
+      ] : []),
+      blockedHtml,
+      // Самостоятельное удаление аккаунта — требование Google Play и App Store.
+      // Только для вошедших учениц: у гостя аккаунта нет, админ себя не удаляет.
+      ...((u && !u.guest && !isAdm) ? [
+        `<div class="set-danger set-del">` +
+        row('🗑️', `<span style="color:var(--bad-ink);">${t('set.delacc')}</span>`, t('set.delacc.sub'), `<i class="fa-solid fa-trash-can" style="color:var(--bad-ink); font-size:12px;"></i>`, "document.getElementById('settings-modal')?.remove(); openDeleteAccountModal()") + `</div>`
+      ] : [])
+    ].join('');
+    // Помощь и о приложении
+    const helpHtml = [
       // «Что нового» — открыть окно обновления снова (пока выпуск свежий, KM_WN.until)
       ...(_wnLive() ? [row('🎁', t('wn.set'), t('wn.set.sub'), chev, "document.getElementById('settings-modal')?.remove(); kmWhatsNewOpen('settings')")] : []),
       row('🌸', t('set.intro'), t('set.intro.sub'), chev, 'startOnboardingTour()'),
       row('🧭', t('set.tour'), t('set.tour.sub'), chev, 'startAppTour()'),
-      row('🎯', t('set.goal'), t('set.goal.sub'), chev, 'openDailyGoalSettings()'),
       // iPhone в Safari: установка на экран «Домой» (даёт значок и уведомления)
       ...(_kmIosInstallable() ? [row('📲', t('ios.inst.title'), t('ios.inst.sub'), chev, 'openIosInstallGuide()')] : []),
       // Android в браузере: приложение в Google Play
@@ -12495,19 +12529,37 @@
         </span>
         ${chev}
       </a>`] : []),
-      // Уведомления: статус этого устройства (веб / APK) + что присылать (настройка аккаунта)
-      _kmNotifSettingsHtml(row, sw),
       row('💌', t('set.feedback'), t('set.feedback.sub'), chev, 'openFeedbackModal()'),
       row('📜', t('set.terms'), t('set.terms.sub'), chev, 'showTermsModal()'),
-      ...(Store.get('user') ? [
-        row('✏️', t('set.editProfile'), t('set.editProfile.sub'), chev, "document.getElementById('settings-modal')?.remove(); showEditProfile()"),
-        row('🚪', t('set.logout'), t('set.logout.sub'), `<i class="fa-solid fa-arrow-right-from-bracket" style="color:var(--bad-ink); font-size:13px;"></i>`, "document.getElementById('settings-modal')?.remove(); logoutUser()")
-      ] : []),
-      // Самостоятельное удаление аккаунта — требование Google Play и App Store.
-      // Только для вошедших учениц: у гостя аккаунта нет, админ себя не удаляет.
-      ...((() => { const u = Store.get('user'); return u && !u.guest && !u.isAdmin; })() ? [
-        row('🗑️', `<span style="color:var(--bad-ink);">${t('set.delacc')}</span>`, t('set.delacc.sub'), `<i class="fa-solid fa-trash-can" style="color:var(--bad-ink); font-size:12px;"></i>`, "document.getElementById('settings-modal')?.remove(); openDeleteAccountModal()")
-      ] : [])
+      // Публичные статьи сайта — обычные страницы вне приложения. Открываем в ТОМ ЖЕ окне (у установленного
+      // приложения нет вкладок), на самих страницах есть кнопка «Назад» (/assets/landing/back.js).
+      `<div class="theme-picker">
+        <div class="theme-picker-title">📚 ${t('set.articles')} <span style="font-weight:500; color:var(--hush); font-size:10.5px;">— ${t('set.articles.sub')}</span></div>
+        <div class="art-row">
+          <a class="art-link" href="/learn-korean/"><span class="art-ico" aria-hidden="true">🌱</span><span class="art-t">${t('art.learn.short')}</span></a>
+          <a class="art-link" href="/topik/"><span class="art-ico" aria-hidden="true">📝</span><span class="art-t">TOPIK</span></a>
+          <a class="art-link" href="/study-in-korea/"><span class="art-ico" aria-hidden="true">🎓</span><span class="art-t">${t('art.study')}</span></a>
+        </div>
+      </div>`
+    ].join('');
+
+    slot.innerHTML = [
+      langHtml,
+      countryTop ? countryHtml : '',
+      gsel ? '' : genderHtml,
+      `<div class="set-main">`,
+      row('🔊', t('set.sound'), t('set.sound.sub'), sw(s.sound), "toggleSetting('sound')", 'sound'),
+      row('🌙', t('set.dark'), t('set.dark.sub'), sw(s.darkTheme), "toggleSetting('darkTheme')", 'darkTheme'),
+      `</div>`,
+      `<div class="set-groups">`,
+      grp('gLook', '🎨', t('set.g.look'), t('set.g.look.sub'), lookHtml),
+      grp('gVoice', '🗣️', t('set.g.voice'), t('set.g.voice.sub'), voiceHtml),
+      grp('gStudy', '🔔', t('set.g.study'), t('set.g.study.sub'), studyHtml),
+      grp('gAcc', '👤', t('set.g.acc'), t(isAdm ? 'set.g.acc.subAdm' : 'set.g.acc.sub'), accHtml),
+      grp('gHelp', '💬', t('set.g.help'), t('set.g.help.sub'), helpHtml),
+      `</div>`,
+      // «Выйти» — на виду, под разделами; цветом отделён от обычных настроек
+      u ? `<div class="set-danger set-out">` + row('🚪', t('set.logout'), t('set.logout.sub'), `<i class="fa-solid fa-arrow-right-from-bracket" style="color:var(--bad-ink); font-size:13px;"></i>`, "document.getElementById('settings-modal')?.remove(); logoutUser()") + `</div>` : ''
     ].join('');
   }
 
@@ -38288,6 +38340,9 @@
     } else if (APP_LANG === 'kk') {
       const wd = weekdaysKkLong[now.getDay()];
       el.textContent = `${wd.charAt(0).toUpperCase() + wd.slice(1)}, ${now.getDate()} ${monthsKk[now.getMonth()]}`;
+    } else if (APP_LANG === 'uz') {
+      const wd = weekdaysUzLong[now.getDay()];
+      el.textContent = `${wd.charAt(0).toUpperCase() + wd.slice(1)}, ${now.getDate()}-${monthsUz[now.getMonth()]}`;
     } else {
       const loc = _dateLoc();
       try { el.textContent = now.toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' }); }

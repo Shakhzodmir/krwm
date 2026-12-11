@@ -18,6 +18,17 @@
 
     'set.lang':         { ru: 'Язык', en: 'Language', uz: 'Til' },
     'set.lang.sub':     { ru: 'Язык интерфейса приложения', en: 'App interface language', uz: 'Ilova interfeysi tili' },
+    'set.g.look':       { ru: 'Оформление', en: 'Appearance', uz: 'Koʻrinish' },
+    'set.g.look.sub':   { ru: 'Цвет, лепестки, анимации', en: 'Colours, petals, motion', uz: 'Rang, gulbarglar, animatsiya' },
+    'set.g.voice':      { ru: 'Голос', en: 'Voice', uz: 'Ovoz' },
+    'set.g.voice.sub':  { ru: 'Медленный голос, тип озвучки', en: 'Slow voice, voice engine', uz: 'Sekin ovoz, ovoz turi' },
+    'set.g.study':      { ru: 'Цель и уведомления', en: 'Goal and notifications', uz: 'Maqsad va bildirishnomalar' },
+    'set.g.study.sub':  { ru: 'Цель на день, напоминания', en: 'Daily goal, reminders', uz: 'Kunlik maqsad, eslatmalar' },
+    'set.g.acc':        { ru: 'Аккаунт', en: 'Account', uz: 'Akkaunt' },
+    'set.g.acc.sub':    { ru: 'Тариф, страна, профиль, выход', en: 'Plan, country, profile, log out', uz: 'Tarif, mamlakat, profil, chiqish' },
+    'set.g.acc.subAdm': { ru: 'Профиль, выход', en: 'Profile, log out', uz: 'Profil, chiqish' },
+    'set.g.help':       { ru: 'Помощь и о приложении', en: 'Help and about', uz: 'Yordam va ilova haqida' },
+    'set.g.help.sub':   { ru: 'Знакомство, отзыв, условия', en: 'Tour, feedback, terms', uz: 'Tanishuv, fikr, shartlar' },
 
     'set.sound':        { ru: 'Озвучка слов', en: 'Word audio', uz: 'Soʻzlar talaffuzi' },
     'set.sound.sub':    { ru: 'Произношение слогов и слов', en: 'Pronunciation of syllables and words', uz: 'Boʻgʻin va soʻzlar talaffuzi' },

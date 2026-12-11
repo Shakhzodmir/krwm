@@ -7136,11 +7136,11 @@ body.calm-motion .talk-wave i { height: 10px; }
   /* Складной блок Настроек (Страна, Пол, «Что присылать»): плавно 250 мс, закрытое содержимое недоступно с клавиатуры */
   .set-fold-head { width: 100%; }
   .set-fold-chev { color: var(--coral); font-size: 11px; transition: transform .25s ease-out; }
-  .set-fold.open .set-fold-chev { transform: rotate(180deg); }
+  .set-fold.open > .set-fold-head .set-fold-chev { transform: rotate(180deg); }
   .set-fold-body { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .25s ease-out, visibility 0s linear .25s; }
-  .set-fold.open .set-fold-body { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows .25s ease-out, visibility 0s; }
+  .set-fold.open > .set-fold-body { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows .25s ease-out, visibility 0s; }
   .set-fold-inner { overflow: hidden; min-height: 0; padding: 0 4px; }
-  .set-fold.open .set-fold-inner { padding: 4px 4px 10px; }
+  .set-fold.open > .set-fold-body > .set-fold-inner { padding: 4px 4px 10px; }
   .gender-pick-sub { font-size: 11px; color: var(--hush); margin: 0 2px 8px; }
   /* Статьи о Корее (Настройки): три одинаковые плитки — иконка над подписью, всё по центру */
   .art-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -13586,3 +13586,48 @@ body.calm-motion #screen-profile :is(#profile-edit-btn, .profile-plan-chip, .pf-
 .pf-tile-tx > .pf-pill-cap { font-size: 10.5px !important; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pf-tile-val { font-size: 13px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
 #screen-profile .profile-id :is(.profile-plan-chip, .pf-pill-level) > i { flex-shrink: 0; font-size: 10px; color: var(--coral); opacity: .85; }
+
+/* ── Настройки по разделам (10.12.2026): главное сверху, остальное — раскрывающиеся разделы ── */
+.set-lang-opt { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
+.set-lang-opt .cflag { width: 22px; height: 16px; flex-shrink: 0; }
+.set-lang-opt > span:first-of-type { min-width: 0; overflow-wrap: anywhere; }
+.set-main { margin-top: 6px; }
+.set-main .settings-row:last-child { border-bottom: none; }
+.set-groups { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.set-group { border: 1.5px solid var(--line); border-radius: 16px; background: var(--paper); overflow: hidden; transition: border-color .25s ease-out; }
+.set-group.open { border-color: rgba(var(--accent-rgb), .45); }
+.set-group > .set-fold-head { padding: 11px 12px; border-bottom: none; border-radius: 0; }
+.set-group > .set-fold-head .settings-title { font-size: 14px; }
+.set-group > .set-fold-body > .set-fold-inner { padding: 0 10px; }
+.set-group.open > .set-fold-body > .set-fold-inner { padding: 0 10px 8px; border-top: 1px solid var(--line); }
+.set-group .set-fold-inner > .settings-row:last-child,
+.set-group .set-fold-inner > .set-fold:last-child > .set-fold-head { border-bottom: none; }
+/* Свёрнутый раздел прячет и раскрытые блоки внутри себя (иначе они ловят фокус) */
+.set-fold:not(.open) > .set-fold-body .set-fold-body { visibility: hidden; }
+body.theme-dark .set-group { background: var(--paper); border-color: var(--line); }
+body.calm-motion .set-group { transition: none; }
+
+/* Раскрытый раздел: шапка залита цветом темы, содержимое — на светлом фоне (видно, что открыто и чем закрывать) */
+.set-group { background: transparent; }
+.set-group > .set-fold-head { background: var(--paper); transition: background .25s ease-out; }
+.set-group.open { border-color: var(--coral); }
+.set-group.open > .set-fold-head { background: rgba(var(--accent-rgb), .16); }
+.set-group.open > .set-fold-head .settings-title { color: var(--coral); }
+.set-group.open > .set-fold-head .settings-ico { background: var(--paper); }
+.set-group > .set-fold-head .set-fold-chev { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: rgba(var(--accent-rgb), .12); transition: transform .25s ease-out, background .25s ease-out, color .25s ease-out; }
+.set-group.open > .set-fold-head .set-fold-chev { background: var(--coral); color: #fff; }
+.set-group.open > .set-fold-body > .set-fold-inner { border-top: none; padding-top: 2px; }
+.set-group .set-fold-inner .settings-row { background: transparent; }
+.set-group .set-fold-inner .set-fold.open > .set-fold-head .settings-title { color: var(--coral); }
+body.theme-dark .set-group { background: transparent; }
+body.theme-dark .set-group > .set-fold-head { background: var(--paper); }
+body.theme-dark .set-group.open > .set-fold-head { background: rgba(var(--accent-rgb), .22); }
+body.theme-dark .set-group .set-fold-inner .settings-row { background: transparent; }
+body.calm-motion .set-group > .set-fold-head, body.calm-motion .set-group > .set-fold-head .set-fold-chev { transition: none; }
+/* «Выйти» и «Удалить аккаунт» — отдельным красноватым цветом */
+.set-danger { border-radius: 14px; border: 1.5px solid color-mix(in srgb, var(--bad-ink) 30%, transparent); background: color-mix(in srgb, var(--bad-ink) 7%, transparent); }
+.set-danger .settings-row, body.theme-dark .set-danger .settings-row { background: transparent; border-bottom: none; padding: 11px 12px; }
+.set-danger .settings-title { color: var(--bad-ink); }
+.set-danger .settings-ico { background: color-mix(in srgb, var(--bad-ink) 14%, transparent); }
+.set-out { margin-top: 10px; }
+.set-del { margin: 8px 0 2px; }

@@ -1,4 +1,4 @@
-Флаги uz/kz/kg/tj/ru.svg — из flag-icons 7.3.2 (https://github.com/lipis/flag-icons), лицензия MIT:
+Флаги uz/kz/kg/tj/ru/gb.svg — из flag-icons 7.3.2 (https://github.com/lipis/flag-icons), лицензия MIT:
 
 The MIT License (MIT)
 
