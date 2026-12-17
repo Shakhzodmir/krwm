@@ -1670,15 +1670,15 @@
       return `
         <div onclick="showHolidayInfo('${u.key}', ${u.year})" class="card card-press cal-up-card${kmHolidayPhoto(u.h.pk) ? ' has-photo' : ''}" style="padding:12px 12px 10px;">
           ${kmHolidayPhoto(u.h.pk) ? `<img class="cal-up-photo" src="${kmHolidayPhoto(u.h.pk)}" alt="" width="1200" height="600" loading="lazy" decoding="async" onerror="this.parentNode.classList.remove('has-photo'); this.remove();">` : ''}
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+          <div class="cal-up-top" style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
             <span class="cal-up-emoji" style="font-size:22px; line-height:1;">${u.h.emoji}</span>
             ${todayMark ? `<span class="chip chip-coral" style="font-size:8px; padding:2px 7px;">${t('cal.today')}</span>` : ''}
           </div>
-          <div class="ko" style="font-weight:700; color:var(--berry); margin-top:8px; font-size:14px; line-height:1.15;">${u.h.ko}</div>
-          <div style="font-size:11px; color:var(--soft); margin-top:1px; line-height:1.3;">${holidayName(u.h)}</div>
-          <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:10px; gap:6px;">
-            <span style="font-size:8.5px; color:var(--coral); font-weight:600; letter-spacing:.08em;">${untilLabel(u.diff)}</span>
-            <span style="font-size:12.5px; font-weight:700; color:var(--berry); white-space:nowrap;">${u.dd} ${monthName(u.mm-1, true)}</span>
+          <div class="ko cal-up-ko" style="font-weight:700; color:var(--berry); margin-top:8px; font-size:14px; line-height:1.15;">${u.h.ko}</div>
+          <div class="cal-up-ru" style="font-size:11px; color:var(--soft); margin-top:1px; line-height:1.3;">${holidayName(u.h)}</div>
+          <div class="cal-up-foot" style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:10px; gap:6px;">
+            <span class="cal-up-until" style="font-size:8.5px; color:var(--coral); font-weight:600; letter-spacing:.08em;">${untilLabel(u.diff)}</span>
+            <span class="cal-up-date" style="font-size:12.5px; font-weight:700; color:var(--berry); white-space:nowrap;">${u.dd} ${monthName(u.mm-1, true)}</span>
           </div>
         </div>
       `;
@@ -1700,7 +1700,7 @@
           </div>
 
           <!-- Today card -->
-          <div class="card card-padded" style="background: linear-gradient(135deg, var(--coral), var(--berry)); color:white; border:none; margin-bottom:16px;">
+          <div class="card card-padded" style="background: linear-gradient(135deg, var(--coral), var(--duo-berry, var(--berry))); color:white; border:none; margin-bottom:16px;">
             <span class="chip" style="background:rgba(255,255,255,.28); color:white;">${t('cal.today')}</span>
             <div class="ko" style="font-weight:700; font-size:18px; margin-top:8px;">${TODAY.m+1}월 ${TODAY.d}일</div>
             <div style="font-size:13px;">${TODAY.d} ${monthNameGen(TODAY.m)} · ${weekdayLongName(new Date(TODAY.y, TODAY.m, TODAY.d))}</div>
@@ -4299,6 +4299,57 @@
     if (row) row.querySelectorAll('.lvl-chip').forEach(b => { const sel = (b === btn); b.classList.toggle('on', sel); b.setAttribute('aria-pressed', String(sel)); });
     const inp = document.getElementById('rg-country');
     if (inp) inp.value = (btn && btn.dataset.country) || '';
+    // Свёрнутая строка «Страна: 🇺🇿 Узбекистан» — после выбора сворачиваем список
+    const cur = document.getElementById('rg-country-cur');
+    if (cur && inp && inp.value) cur.innerHTML = flagLabel(inp.value);
+    regToggleCountry(false);
+  }
+  function regToggleCountry(open) {
+    const blk = document.getElementById('rg-country-block');
+    if (!blk) return;
+    const on = typeof open === 'boolean' ? open : !blk.classList.contains('open');
+    blk.classList.toggle('open', on);
+    document.getElementById('rg-country-fold')?.setAttribute('aria-expanded', String(on));
+  }
+  // Регистрация после знакомства: имя и уровень уже спрошены — подставляем и прячем поля,
+  // вместо них строка «👋 Имя · 초급 · Начальный  [Изменить]».
+  function _regPrefill() {
+    const f = document.getElementById('form-register');
+    const nameInp = document.getElementById('rg-name');
+    const lvlInp = document.getElementById('rg-level');
+    if (!f || !nameInp || !lvlInp) return;
+    const p = Store.get('onboardProfile') || {};
+    if (!nameInp.value && p.name) nameInp.value = String(p.name).slice(0, 24);
+    // уровни знакомства (zero/hangul/basic) — все про начальный этап → 초급
+    if (!lvlInp.value && p.level) { const b = document.querySelector('#rg-level-row .lvl-chip[data-level="beginner"]'); if (b) pickRegLevel(b); }
+    const editing = f.dataset.editKnown === '1';
+    const hasName = !editing && !!nameInp.value.trim() && !!p.name;
+    const hasLvl = !editing && !!lvlInp.value && !!p.level;
+    f.classList.toggle('rg-has-name', hasName);
+    f.classList.toggle('rg-has-lvl', hasLvl);
+    const row = document.getElementById('rg-known');
+    if (row) row.style.display = (hasName || hasLvl) ? 'flex' : 'none';
+    const kn = document.getElementById('rg-known-name'), kl = document.getElementById('rg-known-lvl');
+    if (kn) kn.textContent = hasName ? nameInp.value.trim() : '';
+    if (kl) kl.textContent = hasLvl ? ((hasName ? ' · ' : '') + levelLabel(lvlInp.value)) : '';
+  }
+  // «Создать аккаунт»: пока мы не знаем ученицу (нет имени из знакомства) — сначала знакомство.
+  // Слайды уже видела → начинаем сразу с «Расскажи о себе», прошлые ответы подставлены.
+  function regStart() {
+    const p = Store.get('onboardProfile') || {};
+    if (!Store.get('user') && !(p.name && String(p.name).trim())) {
+      startOnboardingTour('register', Store.get('obRegSeen') ? 3 : 0);
+      return;
+    }
+    showAuthTab('register');
+    document.getElementById('rg-email')?.focus();
+  }
+  function regEditKnown() {
+    const f = document.getElementById('form-register');
+    if (!f) return;
+    f.dataset.editKnown = '1';
+    _regPrefill();
+    document.getElementById('rg-name')?.focus();
   }
   // При показе формы регистрации — предвыбрать страну (выбранную гостем или догадку)
   function initRegCountry() {
@@ -5077,7 +5128,7 @@
   // Версия сборки: держать ВРУЧНУЮ синхронной с ?v= в index.html при каждом деплое
   // (те же 3 места — stylesheet/preload/script). Используется тихим автообновлением
   // ниже — сама загрузка кода по-прежнему идёт через ?v=.
-  const APP_VERSION = '20261211b';
+  const APP_VERSION = '20261217a';
   // Версия отдельного файла = отпечаток его содержимого из index.html (window.KM_V, ставит
   // docs/perf/version.js). Файл не менялся — адрес тот же, браузер берёт его из кэша, а не
   // перекачивает после каждого обновления сайта. Нет отпечатка — версия сайта, как раньше.
@@ -12524,8 +12575,15 @@
       _kmNotifSettingsHtml(row, sw)
     ].join('');
     // Аккаунт
+    const isGuestAcc = !u || !!u.guest;
     const accHtml = [
-      ...((u && !isAdm) ? [
+      // Гость: в «Аккаунте» был один «Пол» — даём вход/регистрацию и тарифы (и страну, даже если она ещё не выбрана)
+      ...(isGuestAcc ? [
+        row('🔑', t('set.acc.login'), t('set.acc.login.sub'), chev, "document.getElementById('settings-modal')?.remove(); goLogin()"),
+        row('✨', t('set.acc.reg'), t('set.acc.reg.sub'), chev, "document.getElementById('settings-modal')?.remove(); regStart()"),
+        row('💎', t('set.acc.plans'), t('set.acc.plans.sub'), chev, "document.getElementById('settings-modal')?.remove(); openPlanPage()")
+      ] : []),
+      ...((u && !u.guest && !isAdm) ? [
         row('💎', t('set.plan'), t('set.plan.sub', { plan: `${PLANS[myPlanId()].emoji} ${PLANS[myPlanId()].name}` }), chev, "document.getElementById('settings-modal')?.remove(); openPlanPage()")
       ] : []),
       countryTop ? '' : countryHtml,
@@ -12585,7 +12643,7 @@
       grp('gLook', '🎨', t('set.g.look'), t('set.g.look.sub'), lookHtml),
       grp('gVoice', '🗣️', t('set.g.voice'), t('set.g.voice.sub'), voiceHtml),
       grp('gStudy', '🔔', t('set.g.study'), t('set.g.study.sub'), studyHtml),
-      grp('gAcc', '👤', t('set.g.acc'), t(isAdm ? 'set.g.acc.subAdm' : 'set.g.acc.sub'), accHtml),
+      grp('gAcc', '👤', t('set.g.acc'), t(isAdm ? 'set.g.acc.subAdm' : isGuestAcc ? 'set.g.acc.subGuest' : 'set.g.acc.sub'), accHtml),
       grp('gHelp', '💬', t('set.g.help'), t('set.g.help.sub'), helpHtml),
       `</div>`,
       // «Выйти» — на виду, под разделами; цветом отделён от обычных настроек
@@ -30305,9 +30363,14 @@
 
   function renderTopikExams(slot, admin) {
     const exams = [102, 96, 91, 83, 64, 60, 52, 47, 41];
+    // Пробные TOPIK I (Madie 모의고사, 9001+) лежат в ленивом банке — пока он грузится, группа пустая;
+    // загрузка перерисует раздел (как у TOPIK II)
+    if (!topikExamsReady()) ensureTopikExams();
+    const ex1 = t1Exams();
+    const mockNos = Object.keys(ex1).map(Number).filter(n => ex1[n] && ex1[n].mock).sort((a, b) => a - b);
     const cardFor = (n) => `
       <div class="topik-exam-row">
-        <div class="topik-exam-no">제<b>${n}</b>회</div>
+        <div class="topik-exam-no">${ex1[n] && ex1[n].no ? ex1[n].no : `제<b>${n}</b>회`}</div>
         <div class="topik-exam-parts">
           <button type="button" class="topik-part-btn topik-part-read" onclick="startTopikExam(${n},'reading')"><span class="ko">읽기</span> ${t('topik.exam.read')}</button>
           <button type="button" class="topik-part-btn topik-part-listen" onclick="startTopikExam(${n},'listening')"><span class="ko">듣기</span> ${t('topik.exam.listen')}</button>
@@ -30322,7 +30385,7 @@
     slot.innerHTML = topikSectionWrap(t('topik.exam.t1.title'), t('topik.exam.t1.sub'), `
       <div class="topik-note" style="margin:0 0 14px;">${t('topik.exam.t1.note')}</div>
       ${group('real', '🏛️', t('topik.grp.real'), t('topik.grp.real.sub1'), exams.map(cardFor).join(''), exams.length, '')}
-      ${group('mock', '🧪', t('topik.grp.mock'), t('topik.grp.mock.sub1'), '', 0, t('topik.grp.mock.empty1'))}`, false, null);
+      ${group('mock', '🧪', t('topik.grp.mock'), mockNos.length ? t('topik.grp.mock.subMadie') : t('topik.grp.mock.sub1'), mockNos.map(cardFor).join(''), mockNos.length, t('topik.grp.mock.empty1'))}`, false, null);
   }
 
   // ─────────────── TOPIK II (중·고급): экзамены + 쓰기 ───────────────
@@ -32006,6 +32069,52 @@
   const _KR_FIN_SPLIT = { 3:[1,19], 5:[4,22], 6:[4,27], 9:[8,1], 10:[8,16], 11:[8,17], 12:[8,19], 13:[8,25], 14:[8,26], 15:[8,27], 18:[17,19] };
   const _KR_FIN_OUT = { 1:'k', 4:'n', 7:'t', 8:'l', 16:'m', 17:'p', 21:'ng' };
   function _krRomanRun(run) {
+    const S = _krPhon(run);
+    let out = '';
+    S.forEach((s, k) => {
+      const prevL = k > 0 && S[k - 1].f === 8;
+      out += (s.i === 5 && prevL ? 'l' : _KR_INIT[s.i]) + _KR_VOW[s.v] + (_KR_FIN_OUT[s.f] || '');
+    });
+    return out;
+  }
+  // Кириллическая транскрипция (как в данных уроков: 친구 чхингу, 학교 хаккё, 시장 сиджан, 오늘 оныль).
+  // Те же правила чтения (_krPhon), что у латиницы; ㄱㄷㅂㅈ звонкие между гласными и после н/м/ль,
+  // глухие в начале слова и после к/т/п. Нужна там, где в данных транскрипции нет (разбор ответа в играх).
+  const _KR_CYR_INIT = ['к','кк','н','т','тт','р','м','п','пп','с','сс','','ч','чч','чх','кх','тх','пх','х'];
+  const _KR_CYR_VOICED = { 0: 'г', 3: 'д', 7: 'б', 12: 'дж' };
+  const _KR_CYR_VOW = ['а','э','я','йе','о','е','ё','йе','о','ва','вэ','ве','ё','у','во','ве','ви','ю','ы','ый','и'];
+  const _KR_CYR_FIN = { 1:'к', 4:'н', 7:'т', 8:'ль', 16:'м', 17:'п', 21:'н' };
+  function _krCyrRun(run) {
+    const S = _krPhon(run);
+    let out = '';
+    S.forEach((s, k) => {
+      const P = k > 0 ? S[k - 1] : null;
+      let c = _KR_CYR_INIT[s.i];
+      if (P && _KR_CYR_VOICED[s.i] && (P.f === 0 || P.f === 4 || P.f === 16 || P.f === 21 || P.f === 8)) c = _KR_CYR_VOICED[s.i];
+      if (s.i === 5 && P && P.f === 8) c = 'л';
+      let v = _KR_CYR_VOW[s.v];
+      if (s.i !== 11) { if (s.v === 7) v = 'е'; else if (s.v === 3) v = 'э'; else if (s.v === 19) v = 'и'; }
+      else if (s.v === 7) v = 'е';            // 예 → е (예쁘다 еппыда)
+      else if (s.v === 19 && k > 0) v = 'и';  // 의 не в начале слова → и (회의 хвеи)
+      const nx = S[k + 1];
+      let f = _KR_CYR_FIN[s.f] || '';
+      if (s.f === 8 && nx && nx.i === 5) f = 'л';   // ㄹㄹ → лл (설날 → соллаль)
+      out += c + v + f;
+    });
+    return out;
+  }
+  function krCyr(text) {
+    if (typeof text !== 'string' || !/[가-힣]/.test(text)) return '';
+    return text.replace(/[가-힣]+/g, _krCyrRun);
+  }
+  // Транскрипция для разбора ответа: из данных, если есть; иначе — автоматически
+  // (ru/kk — кириллицей, en/uz — латиницей RR)
+  function koTr(ko, tr) {
+    const own = trLoc({ ko, tr: tr || '' });
+    if (own) return own;
+    return (APP_LANG === 'ru' || APP_LANG === 'kk') ? krCyr(ko) : krRomanize(ko);
+  }
+  function _krPhon(run) {
     const S = [...run].map(ch => { const c = ch.charCodeAt(0) - 0xAC00; return { i: Math.floor(c / 588), v: Math.floor((c % 588) / 28), f: c % 28 }; });
     for (let k = 0; k < S.length - 1; k++) {
       const A = S[k], B = S[k + 1];
@@ -32043,12 +32152,7 @@
       }
     }
     if (S.length) S[S.length - 1].f = _KR_FIN_BASE[S[S.length - 1].f];
-    let out = '';
-    S.forEach((s, k) => {
-      const prevL = k > 0 && S[k - 1].f === 8;
-      out += (s.i === 5 && prevL ? 'l' : _KR_INIT[s.i]) + _KR_VOW[s.v] + (_KR_FIN_OUT[s.f] || '');
-    });
-    return out;
+    return S;
   }
   function krRomanize(text) {
     if (typeof text !== 'string' || !/[가-힣]/.test(text)) return '';
@@ -42029,6 +42133,19 @@
       try { KMGOOGLE.signIn(); } catch (_) { done(); reject({ code: 'failed' }); }
     });
   }
+  // Картинка у входа: зима (декабрь–февраль) — снежный Сеул, остальное время — весенняя сакура.
+  // Три кадра под форму экрана; <picture> + loading=lazy — качается один кадр и только тому, кто видит вход.
+  function _authArt() {
+    const m = new Date().getMonth();
+    const s = (m === 11 || m <= 1) ? 'winter' : 'spring';
+    const base = 'assets/auth/' + s + '-';
+    const set = (id, attr, v) => { const el = document.getElementById(id); if (el && el.getAttribute(attr) !== v) el.setAttribute(attr, v); };
+    set('auth-art-tall', 'srcset', base + 'tall.webp');
+    set('auth-art-mid', 'srcset', base + 'mid.webp');
+    set('auth-art-img', 'src', base + 'wide.webp');
+    document.getElementById('auth-section')?.setAttribute('data-season', s);
+    document.documentElement.setAttribute('data-season', s);
+  }
   function hideGoogleInApp() {
     if (!_googleUnavailableHere()) return;
     const w = document.getElementById('auth-google-wrap');
@@ -42266,6 +42383,7 @@
       lf.style.display = 'none'; rf.style.display = 'flex';
       rt.classList.add('auth-tab-active'); lt.classList.remove('auth-tab-active');
       try { initRegCountry(); } catch (_) {}
+      try { _regPrefill(); } catch (_) {}
       // Первое нажатие «Регистрация» → знакомство с Madie, после него — сюда же, на форму.
       // Свой флаг obRegSeen: старые версии ставили onboardDone всем гостям автоматически.
       if (!Store.get('user') && !Store.get('obRegSeen') && !document.getElementById('onboard')) {
@@ -43139,6 +43257,43 @@
     card.appendChild(b);
     requestAnimationFrame(() => b.classList.add('show'));
   }
+  // Разбор после ответа в квиз-играх — тот же вид, что у K-Pop Fill (просьба владельца 17.12.2026:
+  // «и при верном, и при неверном — цвет и объяснение»). Итог ✓/✗ с XP, «Твой ответ» (если ошибка)
+  // и «Верный ответ»: слово, транскрипция, перевод; ниже пояснение и «Дальше». Авто-перехода нет —
+  // ученица читает разбор и сама идёт дальше.
+  //   o.ok, o.xp, o.right/o.picked: { ko, tr, ru, pre } (pre — эмодзи/число перед словом),
+  //   o.note — пояснение (текст), o.host — куда вставить (по умолчанию в конец карточки игры),
+  //   o.onNext — переход к следующему раунду.
+  function quizVerdict(o) {
+    const card = document.querySelector('#game-modal .game-page-card');
+    if (!card) { o.onNext(); return; }
+    card.querySelector('.quiz-verdict')?.remove();
+    const word = (x, tag) => {
+      if (!x) return '';
+      const tr = x.ko ? koTr(x.ko, x.tr) : '';
+      return `<div class="kp-ans ${tag}">
+        <div class="kp-ans-l"><i class="fa-solid ${tag === 'is-ok' ? 'fa-check' : 'fa-xmark'}" aria-hidden="true"></i> ${tag === 'is-ok' ? t('kpop.right') : t('kpop.yours')}</div>
+        <div class="kp-ans-w">${x.pre ? `<span class="qv-pre">${escHtml(x.pre)}</span>` : ''}${x.ko ? `<span class="ko kp-word-ko">${escHtml(x.ko)}</span>` : ''}${tr ? `<span class="kp-word-tr">[${escHtml(tr)}]</span>` : ''}${x.ru ? `<span class="kp-word-ru">${escHtml(x.ru)}</span>` : ''}</div>
+      </div>`;
+    };
+    const box = document.createElement('div');
+    box.className = `kp-after quiz-verdict ${o.ok ? 'ok' : 'bad'}`;
+    box.setAttribute('role', 'status');
+    box.innerHTML = `
+      <div class="kp-res-head">
+        <span class="kp-res-ic" aria-hidden="true"><i class="fa-solid ${o.ok ? 'fa-check' : 'fa-xmark'}"></i></span>
+        <span class="kp-verdict">${o.ok ? t('kpop.ok2') : t('kpop.bad2')}</span>
+        ${o.ok && o.xp ? `<span class="kp-res-xp">+${o.xp} XP</span>` : ''}
+      </div>
+      <div class="kp-ans-row${o.ok ? '' : ' two'}">${o.ok ? '' : word(o.picked, 'is-bad')}${word(o.right, 'is-ok')}</div>
+      ${o.note ? `<div class="kp-gram">💡 ${escHtml(o.note)}</div>` : ''}
+      <button type="button" class="btn btn-rose qv-next">${t('common.next')}</button>`;
+    const nb = box.querySelector('.qv-next');
+    nb.onclick = () => { if (nb.disabled) return; nb.disabled = true; o.onNext(); };
+    (o.host || card).appendChild(box);
+    // разбор под вариантами может оказаться ниже края экрана — мягко докручиваем
+    requestAnimationFrame(() => { try { box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {} });
+  }
   // ФАЗА D1: hcTimer=true — рисуем визуальную полоску обратного отсчёта раунда
   // (хардкор-режим, «таймер −30%» из плана). Полоска ЧИСТО визуальная: по нулю не
   // форсирует провал раунда (это потребовало бы отдельного хука в 3 разных движка
@@ -43264,7 +43419,7 @@
     const clear = emo.filter(w => freq[w.emoji] < 3);
     if (distinct(clear) >= 4) emo = clear;
     if (distinct(emo) < 4) { toast(t('ui.019')); return; }
-    matchData = emo.map(w => ({ word:w.ko, emoji:w.emoji, meaning:_gameGloss(wGloss(w) || w.ru) }));
+    matchData = emo.map(w => ({ word:w.ko, emoji:w.emoji, tr:w.translit || '', meaning:_gameGloss(wGloss(w) || w.ru) }));
     matchTotal = Math.min(scaledRounds(5), matchData.length);
     matchScore = 0; matchRound = 0;
     matchPool = shuffleArr(matchData).slice(0, matchTotal);
@@ -43330,7 +43485,7 @@
       matchScore++;
       addXp(8);
       recordWordSeen(correct.word);
-      gameLater(() => { matchRound++; renderMatch(); }, 1400);
+      quizVerdict({ ok: true, xp: 8, right: { pre: correct.emoji, ko: correct.word, tr: correct.tr, ru: correct.meaning }, onNext: () => { matchRound++; renderMatch(); } });
     } else {
       el.style.background = 'var(--bad-bg)';
       el.style.borderColor = 'var(--bad-line)';
@@ -43342,8 +43497,8 @@
           s.style.borderColor = 'var(--ok-ink)';
         }
       }
-      // ошибка — ждём «Дальше»: успеть прочитать подписи и верный ответ
-      quizNextButton(() => { matchRound++; renderMatch(); });
+      // ошибка — разбор и «Дальше»: успеть прочитать подписи и верный ответ
+      quizVerdict({ ok: false, picked: { pre: c.emoji, ru: c.meaning }, right: { pre: correct.emoji, ko: correct.word, tr: correct.tr, ru: correct.meaning }, onNext: () => { matchRound++; renderMatch(); } });
     }
   }
 
@@ -43426,15 +43581,11 @@
     if (guess === item.word) {
       buildScore++;
       addXp(12);
-      if (why) why.innerHTML = `<span class="ko" style="color:var(--ok-ink); font-weight:800; font-size:17px;">정답!</span> <span class="ko" style="color:var(--berry); font-weight:700;">${escHtml(item.word)}</span> — ${escHtml(item.meaning)} ✨`;
       try { if (typeof getSettings !== 'function' || getSettings().sound) playSyllable(item.word); } catch (_) {}
-      gameLater(() => { buildRound++; renderBuild(); }, 1600);
-    } else {
-      // разбор прямо в модалке (как «почему» у Частиц): что собрала и как правильно,
-      // и только по кнопке «Дальше» — идём к следующему слову (отзыв 09.07).
-      if (why) why.innerHTML = `<span class="ko" style="color:var(--bad-ink); font-weight:700;">${escHtml(guess)}</span> ✗<br><span style="font-size:12.5px;">${t('build.answerIs')} <span class="ko" style="color:var(--berry); font-weight:800;">${escHtml(item.word)}</span> — ${escHtml(item.meaning)}</span>`;
-      quizNextButton(() => { buildRound++; renderBuild(); });
     }
+    // разбор прямо в модалке: что собрала и как правильно; «Дальше» — по кнопке (отзыв 09.07, 17.12)
+    if (why) why.innerHTML = '';
+    quizVerdict({ ok: guess === item.word, xp: 12, host: why, picked: { ko: guess }, right: { ko: item.word, ru: item.meaning }, onNext: () => { buildRound++; renderBuild(); } });
   }
 
   // ── Game 3: Listen (На слух) ──
@@ -43447,7 +43598,7 @@
     if (typeof getSettings === 'function' && !getSettings().sound) { toast(t('audio.soundOff'), 'var(--berry)'); return; }
     if (!ttsProxyEnabled() && !('speechSynthesis' in window)) { toast(t('ui.000')); return; }
     listenCustom = Array.isArray(customList) && customList.length ? customList : null;
-    listenData = (listenCustom || gameWordPool()).filter(_wForChoice).map(w => ({ word:w.ko, meaning:_gameGloss(wGloss(w) || w.ru) }));
+    listenData = (listenCustom || gameWordPool()).filter(_wForChoice).map(w => ({ word:w.ko, tr:w.translit || '', meaning:_gameGloss(wGloss(w) || w.ru) }));
     if (listenData.length < 4) { toast(t('ui.019')); return; }
     listenTotal = Math.min(scaledRounds(5), listenData.length);
     listenScore = 0; listenRound = 0;
@@ -43503,7 +43654,6 @@
       listenScore++;
       addXp(10);
       recordWordSeen(correct);
-      gameLater(() => { listenRound++; renderListen(); }, 700);
     } else {
       el.style.background = 'var(--bad-bg)';
       el.style.borderColor = 'var(--bad-line)';
@@ -43514,8 +43664,9 @@
           s.style.borderColor = 'var(--ok-ink)';
         }
       }
-      gameLater(() => { listenRound++; renderListen(); }, 1200);
     }
+    const lw = x => { const d = listenData.find(p => p.word === x); return { ko: x, tr: d && d.tr, ru: d && d.meaning }; };
+    quizVerdict({ ok: picked === correct, xp: 10, picked: lw(picked), right: lw(correct), onNext: () => { listenRound++; renderListen(); } });
   }
 
   // ── Game 4: K-Pop Fill ──
@@ -44324,8 +44475,8 @@
       const ruOfPair = pair ? pair.ru : '';
       const heart = koOfPair ? wordHeartBtn(koOfPair, ruOfPair, '', '🌸', 'memory') : '';
       const front = c.side === 'ko'
-        ? `<span class="ko" style="font-size:22px; font-weight:800; color:var(--berry);">${c.text}</span>`
-        : `<span style="font-size:12px; font-weight:600; color:var(--berry); line-height:1.15;">${c.text}</span>`;
+        ? `<span class="ko mem-ko${[...c.text].length >= 4 ? ' mem-long' : ''}">${escHtml(c.text)}</span>`
+        : `<span class="mem-ru${Math.max(...String(c.text).split(/[\s/]+/).map(w => w.length)) >= 9 ? ' mem-rlong' : ''}">${escHtml(c.text).replace(/\//g, '/\u200B')}</span>`;
       // Обе грани в DOM сразу → переворот делает CSS (rotateY), без перерисовки сетки.
       return `<div onclick="flipMemoryCard(${c.idx})" data-mem="${c.idx}" class="mem-card${visible ? ' flipped' : ''}${c.matched ? ' matched' : ''}">
         <div class="mem-card-inner">
@@ -44341,7 +44492,34 @@
       </div>
       <div style="text-align:center; font-size:11px; color:var(--soft); margin-top:14px;">${t('s8.mem.hint')}</div>
     `);
+    _memFit();
+    // раскладка (лёжа/планшет) и шрифты могут досчитаться позже — подгоняем ещё раз
+    requestAnimationFrame(_memFit); setTimeout(_memFit, 350);
+    document.fonts?.ready?.then(() => { if (document.querySelector('.mem-grid')) _memFit(); });
   }
+  // Слово на карточке не должно рваться посередине («опаздыва-ю», «조심하세-요!»):
+  // уменьшаем шрифт по 1px, пока каждое слово не встанет в одну строку (не меньше 9px).
+  function _memWordSplit(el) {
+    const node = el.firstChild; if (!node || node.nodeType !== 3) return false;
+    const s = node.textContent; let i = 0;
+    for (const w of s.split(/([\s\u200B]+)/)) {
+      if (w.trim()) {
+        const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + w.length);
+        if (new Set([...r.getClientRects()].map(q => Math.round(q.top))).size > 1) return true;
+      }
+      i += w.length;
+    }
+    return false;
+  }
+  function _memFit() {
+    document.querySelectorAll('.mem-front .mem-ko, .mem-front .mem-ru').forEach(el => {
+      el.style.fontSize = '';
+      let px = parseFloat(getComputedStyle(el).fontSize) || 12, guard = 30;
+      while (guard-- > 0 && px > 9 && _memWordSplit(el)) { px -= 1; el.style.fontSize = px + 'px'; }
+    });
+  }
+  let _memFitT = 0;
+  window.addEventListener('resize', () => { clearTimeout(_memFitT); _memFitT = setTimeout(() => { if (document.querySelector('.mem-grid')) _memFit(); }, 150); });
   function _memCardEl(idx) { return document.querySelector(`.mem-card[data-mem="${idx}"]`); }
   function flipMemoryCard(idx) {
     const card = memCards[idx];
@@ -44834,7 +45012,7 @@
   let trScore = 0, trRound = 0, trTotal = 6, trPool = [];
   function startTranslate(customList) {
     trCustom = Array.isArray(customList) && customList.length ? customList : null;
-    translateData = (trCustom || gameWordPool()).filter(_wForChoice).map(w => ({ ru:_gameGloss(wGloss(w) || w.ru), ko:w.ko }));
+    translateData = (trCustom || gameWordPool()).filter(_wForChoice).map(w => ({ ru:_gameGloss(wGloss(w) || w.ru), ko:w.ko, tr:w.translit || '' }));
     if (translateData.length < 4) { toast(t('ui.019')); return; }
     trTotal = Math.min(scaledRounds(6), translateData.length);
     trScore = 0; trRound = 0;
@@ -44891,7 +45069,6 @@
       el.classList.add('quiz-correct-pop');
       trScore++; addXp(10);
       recordWordSeen(correct);
-      gameLater(() => { trRound++; renderTranslate(); }, 1500);
     } else {
       el.style.background = 'var(--bad-bg)';
       el.style.borderColor = 'var(--bad-line)';
@@ -44902,23 +45079,23 @@
           s.style.borderColor = 'var(--ok-ink)';
         }
       }
-      // ошибка — ждём кнопку «Дальше», чтобы успеть увидеть верный ответ (зелёный)
-      quizNextButton(() => { trRound++; renderTranslate(); });
     }
+    const tw = x => { const d = translateData.find(p => p.ko === x); return { ko: x, tr: d && d.tr, ru: d && d.ru }; };
+    quizVerdict({ ok: picked === correct, xp: 10, picked: tw(picked), right: tw(correct), onNext: () => { trRound++; renderTranslate(); } });
   }
 
   // ── Game 7: Numbers (Числа) ──
   const numbersData = [
-    { n:1,  sino:'일',  native:'하나' },
-    { n:2,  sino:'이',  native:'둘' },
-    { n:3,  sino:'삼',  native:'셋' },
-    { n:4,  sino:'사',  native:'넷' },
-    { n:5,  sino:'오',  native:'다섯' },
-    { n:6,  sino:'육',  native:'여섯' },
-    { n:7,  sino:'칠',  native:'일곱' },
-    { n:8,  sino:'팔',  native:'여덟' },
-    { n:9,  sino:'구',  native:'아홉' },
-    { n:10, sino:'십',  native:'열' }
+    { n:1,  sino:'일',  native:'하나', sinoTr:'иль', nativeTr:'хана' },
+    { n:2,  sino:'이',  native:'둘', sinoTr:'и', nativeTr:'туль' },
+    { n:3,  sino:'삼',  native:'셋', sinoTr:'сам', nativeTr:'сет' },
+    { n:4,  sino:'사',  native:'넷', sinoTr:'са', nativeTr:'нет' },
+    { n:5,  sino:'오',  native:'다섯', sinoTr:'о', nativeTr:'тасот' },
+    { n:6,  sino:'육',  native:'여섯', sinoTr:'юк', nativeTr:'ёсот' },
+    { n:7,  sino:'칠',  native:'일곱', sinoTr:'чхиль', nativeTr:'ильгоп' },
+    { n:8,  sino:'팔',  native:'여덟', sinoTr:'пхаль', nativeTr:'ёдоль' },
+    { n:9,  sino:'구',  native:'아홉', sinoTr:'ку', nativeTr:'ахоп' },
+    { n:10, sino:'십',  native:'열', sinoTr:'сип', nativeTr:'ёль' }
   ];
   let numScore = 0, numRound = 0, numTotal = 6, numPool = [];
   function startNumbers() { numScore = 0; numRound = 0; numPool = shuffleArr(numbersData).slice(0, numTotal); renderNumbers(); }
@@ -44953,7 +45130,6 @@
       el.style.borderColor = 'var(--ok-ink)';
       el.classList.add('quiz-correct-pop');
       numScore++; addXp(8);
-      gameLater(() => { numRound++; renderNumbers(); }, 700);
     } else {
       el.style.background = 'var(--bad-bg)';
       el.style.borderColor = 'var(--bad-line)';
@@ -44964,8 +45140,11 @@
           s.style.borderColor = 'var(--ok-ink)';
         }
       }
-      gameLater(() => { numRound++; renderNumbers(); }, 1200);
     }
+    // разбор: какое это число и в какой системе; 6 = 육 (сино) / 여섯 (исконное)
+    const nw = x => { const d = numbersData.find(p => p.sino === x || p.native === x); if (!d) return { ko: x }; const sino = d.sino === x; return { pre: String(d.n), ko: x, tr: sino ? d.sinoTr : d.nativeTr, ru: (sino ? t('numbers.kindSino') : t('numbers.kindNative')).toLowerCase() }; };
+    const rd = numbersData.find(p => p.sino === correct || p.native === correct);
+    quizVerdict({ ok: picked === correct, xp: 8, picked: nw(picked), right: nw(correct), note: rd ? `${rd.n}: ${rd.sino} (${t('numbers.kindSino').toLowerCase()}) · ${rd.native} (${t('numbers.kindNative').toLowerCase()}). ${t('s8.num.hint')}` : '', onNext: () => { numRound++; renderNumbers(); } });
   }
 
   // ── Game 7.5: Particles (Частицы · 조사) ──
@@ -45111,14 +45290,13 @@
     const ok = picked === cur.correct;
     // объяснение «почему» — главный обучающий момент, поэтому пауза длиннее обычной
     const whyEl = document.getElementById('pt-why');
-    if (whyEl) whyEl.innerHTML = `<span class="ko" style="color:var(--berry); font-weight:700;">${escHtml(cur.full)}</span><br><span style="color:${ok ? 'var(--ok-ink)' : 'var(--berry)'};">${escHtml(cur.why)}</span>`;
+    if (whyEl) whyEl.innerHTML = '';
     try { if (typeof getSettings !== 'function' || getSettings().sound) playSyllable(cur.full); } catch (_) {}
     if (ok) {
       el.style.background = 'rgba(132,196,116,.22)';
       el.style.borderColor = 'var(--ok-ink)';
       el.classList.add('quiz-correct-pop');
       ptScore++; addXp(6);
-      gameLater(() => { ptRound++; renderParticles(); }, 2200);
     } else {
       el.style.background = 'var(--bad-bg)';
       el.style.borderColor = 'var(--bad-line)';
@@ -45129,9 +45307,9 @@
           s.style.borderColor = 'var(--ok-ink)';
         }
       }
-      // ошибка — ждём кнопку «Дальше», чтобы успеть прочитать разбор «почему»
-      quizNextButton(() => { ptRound++; renderParticles(); });
     }
+    // разбор «почему» — главный обучающий момент: и при верном, и при неверном, «Дальше» по кнопке
+    quizVerdict({ ok, xp: 6, host: whyEl || null, picked: { ko: cur.blank.replace('__', picked) }, right: { ko: cur.full, ru: cur.ru.replace(/_{2,}/g, '').trim() }, note: cur.why, onNext: () => { ptRound++; renderParticles(); } });
   }
 
   // ── Game 7.6: Speaking (Разговор · 말하기) ──
@@ -45483,7 +45661,7 @@
     const fullPool = linksBuildPool();
     const distractors = [...new Set(shuffleArr(fullPool).map(x => x.form).filter(f => f !== item.form))].slice(0, 3);
     const options = shuffleArr([item.form, ...distractors]);
-    _lkCur = { form: item.form, options };
+    _lkCur = { form: item.form, options, item, pool: fullPool };
     const blanked = escHtml(item.example).split(escHtml(item.form)).join('<span class="lk-blank">____</span>');
     gameModal(`
       ${gameHeader(t('s8.h.links'), item.meaning, lkRound, lkTotal)}
@@ -45507,7 +45685,8 @@
     });
     if (ok) { lkScore++; addXp(6); }
     _lkCur = null;
-    gameLater(() => { lkRound++; renderLinks(); }, ok ? 1200 : 2200);
+    const pm = (cur.pool || []).find(x => x.form === picked);
+    quizVerdict({ ok, xp: 6, picked: { ko: picked, ru: pm ? pm.meaning : '' }, right: { ko: cur.form, ru: cur.item ? cur.item.meaning : '' }, note: cur.item ? cur.item.example : '', onNext: () => { lkRound++; renderLinks(); } });
   }
 
   // ═══════════════ ФАЗА T3: игра «Порядок» (문장 배열, тапами) ═══════════════
@@ -46024,18 +46203,15 @@
     });
     if (guess === correct) {
       sntScore++; addXp(20);
-      if (why) why.innerHTML = `<span class="ko" style="color:var(--ok-ink); font-weight:800; font-size:17px;">정답!</span> <span class="ko" style="color:var(--berry); font-weight:700;">${escHtml(correct)}</span> — ${escHtml(skLoc(item, 'ru'))} ✨`;
       try { if (typeof getSettings !== 'function' || getSettings().sound) playSyllable(correct); } catch (_) {}
-      gameLater(() => { sntRound++; renderSentence(); }, 1800);
-    } else {
-      if (why) why.innerHTML = `<span class="ko" style="color:var(--bad-ink); font-weight:700;">${escHtml(guess)}</span> ✗<br><span style="font-size:12.5px;">${t('build.answerIs')} <span class="ko" style="color:var(--berry); font-weight:800;">${escHtml(correct)}</span> — ${escHtml(skLoc(item, 'ru'))}</span>`;
-      quizNextButton(() => { sntRound++; renderSentence(); });
     }
+    if (why) why.innerHTML = '';
+    quizVerdict({ ok: guess === correct, xp: 20, host: why, picked: { ko: guess }, right: { ko: correct, ru: skLoc(item, 'ru') }, onNext: () => { sntRound++; renderSentence(); } });
   }
 
   // ── Game 9: Dictation (Слушай и пиши) ──
   // Plays a syllable; the learner rebuilds it from the consonant + vowel keys.
-  let dictScore = 0, dictRound = 0, dictTotal = 6, dictPool = [], dictCons = null, dictVowel = null;
+  let dictScore = 0, dictRound = 0, dictTotal = 6, dictPool = [], dictCons = null, dictVowel = null, dictDone = false;
   function startDictation() {
     dictScore = 0; dictRound = 0; dictCons = null; dictVowel = null;
     const pairs = [];
@@ -46045,7 +46221,7 @@
   }
   function renderDictation() {
     if (dictRound >= dictTotal) { gameModal(gameFinish(dictScore, dictTotal, t('games.c.dict'), 'dictation', 'startDictation')); return; }
-    dictCons = null; dictVowel = null;
+    dictCons = null; dictVowel = null; dictDone = false;
     drawDictation();
     // NB: НЕ называть локальную `t` — это затеняет функцию перевода t() и роняет
     // строку выше ReferenceError'ом на экране итогов (класс [[i18n-t-shadowing-bug-class]]).
@@ -46081,22 +46257,26 @@
     `);
   }
   function dictPick(kind, ch) {
+    if (dictDone) return;   // после «Проверить» буквы не меняем — на экране разбор
     if (kind === 'c') dictCons = ch; else dictVowel = ch;
     drawDictation();
   }
   function checkDictation() {
     const cur = dictPool[dictRound];
     if (!dictCons || !dictVowel) { toast(t('ui.524')); return; }
+    if (dictDone) return;
     const correct = (dictCons === cur.c && dictVowel === cur.v);
     const answer = buildSyllable(cur.c, cur.v);
+    const mine = buildSyllable(dictCons, dictVowel);
+    dictDone = true;
     if (correct) {
       dictScore++; addXp(8);
       recordHangulInteraction();
-      toast(`정답! ${answer} ✨`, 'var(--sage)');
-    } else {
-      toast(t('ui.525', {answer: `${answer} [${(translitMap[cur.c]||'')+(translitMap[cur.v]||'')}]`}));
     }
-    gameLater(() => { dictRound++; renderDictation(); }, 1100);
+    document.querySelectorAll('#game-modal .hangul-key, #game-modal .btn-primary').forEach(b => { b.disabled = true; b.style.pointerEvents = 'none'; b.style.opacity = '.5'; });
+    // разбор: из каких букв состоит слог (согласная + гласная) — и при верном, и при неверном
+    const parts = s => `${s.c} + ${s.v}`;
+    quizVerdict({ ok: correct, xp: 8, picked: { ko: mine, ru: parts({ c: dictCons, v: dictVowel }) }, right: { ko: answer, ru: parts(cur) }, onNext: () => { dictRound++; renderDictation(); } });
   }
 
   // ── Игра «Пиши буквы» (따라쓰기): порядок черт со стрелками, как в прописях Madie ──
@@ -47902,17 +48082,23 @@
     ['basic', '🌳', 'Читаю и немного говорю', 'База есть, хочу дальше'],
     ['unknown', '🤔', 'Не знаю свой уровень', 'Пройти мини-тест из 10 вопросов']
   ];
-  let _obStep = 0, _obGoals = [], _obLevel = '', _obQuiz = null, _obGender = '', _obName = '', _obIntent = '';
+  let _obStep = 0, _obGoals = [], _obLevel = '', _obQuiz = null, _obGender = '', _obName = '', _obIntent = '', _obThemeScroll = false;
   function maybeStartOnboarding() {
     if (Store.get('onboardDone')) return;
     if (Store.get('user')) { Store.set('onboardDone', 1); return; } // уже в аккаунте — не мешаем
     startOnboardingTour();
   }
   // intent: 'register' — знакомство открыто с кнопки «Регистрация», финал ведёт в форму аккаунта
-  function startOnboardingTour(intent) {
+  function startOnboardingTour(intent, fromStep) {
     document.getElementById('settings-modal')?.remove();
     document.getElementById('onboard')?.remove();
     _obStep = 0; _obGoals = []; _obLevel = ''; _obQuiz = null; _obGender = ''; _obName = '';
+    // Повторный заход (с «Создать аккаунт»): без слайдов, с прошлыми ответами
+    if (fromStep === 3) {
+      const p = Store.get('onboardProfile') || {};
+      _obStep = 3; _obName = p.name || ''; _obGender = p.gender || '';
+      _obGoals = Array.isArray(p.goals) ? p.goals.slice() : []; _obLevel = p.picked || '';
+    }
     _obIntent = intent === 'register' ? 'register' : '';
     const el = document.createElement('div');
     el.id = 'onboard';
@@ -47952,6 +48138,7 @@
         showAuthTab('register');
         const rn = document.getElementById('rg-name');
         if (rn && !rn.value && _obName) rn.value = _obName;
+        _regPrefill();
       } catch (_) {}
       toast(t('ob.regToast'), 'var(--berry)');
     }
@@ -48018,10 +48205,12 @@
             <span class="ob-ico">🌸</span>${t('ob.noSay')}
             <i class="fa-solid fa-check ob-check"></i>
           </button>
+          ${_obGender === 'm' ? obThemeBlock() : ''}
         </div>
         <div class="ob-foot">
-          <button class="btn btn-primary btn-block" onclick="obGrabName(); if(_obGender){_obStep++; paintOnboard()}else{toast('${jsStr(t('ob.pickOne'))}')}">${t('ob.next')}</button>
+          <button class="btn btn-primary btn-block" onclick="obAboutNext()">${t('ob.next')}</button>
         </div>`;
+      if (_obGender === 'm' && _obThemeScroll) { _obThemeScroll = false; requestAnimationFrame(() => document.querySelector('#onboard .ob-theme')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }
       return;
     }
     // Шаг 4: цели (мульти-выбор)
@@ -48153,7 +48342,41 @@
     const inp = document.getElementById('ob-name');
     if (inp) _obName = inp.value.trim().slice(0, 24);
   }
-  function obPickGender(g) { obGrabName(); _obGender = g; paintOnboard(); }
+  function obPickGender(g) { obGrabName(); if (g === 'm' && _obGender !== 'm') _obThemeScroll = true; _obGender = g; paintOnboard(); }
+  // Имя обязательно: мишка и Мади зовут по имени, и форма регистрации его не переспрашивает
+  function obAboutNext() {
+    obGrabName();
+    if (!_obName) { toast(t('ob.nameNeed')); const i = document.getElementById('ob-name'); if (i) { i.focus(); i.classList.add('ob-shake'); setTimeout(() => i.classList.remove('ob-shake'), 400); } return; }
+    if (!_obGender) { toast(t('ob.pickOne')); return; }
+    _obStep++; paintOnboard();
+  }
+  // Парню — сразу выбор оформления (тема + тёмный режим), не дожидаясь финала
+  function obThemeBlock() {
+    const s = getSettings();
+    const order = ['korea', 'fire', 'mono', 'emerald', 'lime', 'sky', 'madie', 'blossom'];
+    const list = order.map(k => COLOR_THEMES.find(x => x.key === k)).filter(Boolean);
+    const cur = s.colorTheme || 'madie';
+    return `
+      <div class="ob-theme">
+        <div class="theme-picker-title">🎨 ${t('ob.themeTitle')}</div>
+        <div class="theme-swatches">
+          ${list.map(th => `
+            <button type="button" class="theme-swatch-wrap ${cur === th.key ? 'active' : ''}" onclick="obPickTheme('${th.key}')" aria-label="${escHtml(th.name)}" aria-pressed="${cur === th.key}">
+              <span class="theme-swatch"><span style="background:${th.a}"></span><span style="background:${th.b}"></span><i class="fa-solid fa-check" aria-hidden="true"></i></span>
+              <span class="theme-swatch-name">${escHtml(th.name)}</span>
+            </button>`).join('')}
+        </div>
+        <button type="button" class="ob-dark-row" onclick="obToggleDarkHere()" aria-pressed="${!!s.darkTheme}">
+          <span>🌙 ${t('set.dark')}</span><span class="switch ${s.darkTheme ? 'on' : ''}" aria-hidden="true"></span>
+        </button>
+      </div>`;
+  }
+  function obPickTheme(k) { obGrabName(); setColorTheme(k, true); paintOnboard(); }
+  function obToggleDarkHere() {
+    obGrabName();
+    const s = getSettings(); s.darkTheme = !s.darkTheme; if (s.darkAuto) s.darkAuto = false;
+    UStore.set('settings', s); applySettings(); paintOnboard();
+  }
   function obPickLevel(k) { _obLevel = k; paintOnboard(); }
   // Итоговый уровень: явный выбор либо оценка по мини-тесту (доля верных ответов)
   function obEffectiveLevel() {
@@ -48985,6 +49208,7 @@
   // Запуск: первое закрытие тарифов после регистрации (tourPending), Настройки,
   // совет мишки. Прожектор — box-shadow вокруг цели; всё локально, ноль сети.
   const TOUR_STEPS = [
+    { hello: true, tk: 'tour.hi.t', sk: 'tour.hi.s' },
     { screen: 'home',    sel: '#bear-guide-slot .bear-guide, #bear-guide-slot', tk: 'tour.s1.t', sk: 'tour.s1.s' },
     { screen: 'home',    sel: '#daily-goal-widget',                tk: 'tour.s2.t', sk: 'tour.s2.s' },
     { screen: 'lessons', sel: '#lesson-path',                      tk: 'tour.s3.t', sk: 'tour.s3.s' },
@@ -49004,21 +49228,32 @@
     try { closePlanPage(); } catch (_) {}
     Store.set('tourDone', 1); // не предлагаем повторно, даже если бросят на полпути
     // Гостю показываем только открытые ему экраны
-    _tourSteps = TOUR_STEPS.filter(s => s.final || !(s.screen in GUEST_LOCKED_SCREENS) || !isGuestish());
+    _tourSteps = TOUR_STEPS.filter(s => s.final || s.hello || !(s.screen in GUEST_LOCKED_SCREENS) || !isGuestish());
     _tourIdx = 0;
     if (!document.getElementById('app-tour')) {
       const el = document.createElement('div');
       el.id = 'app-tour';
-      el.innerHTML = `<div class="tour-veil"></div><div class="tour-hole" id="tour-hole" onclick="tourNext()"></div><div class="tour-card" id="tour-card"></div>`;
+      el.innerHTML = `<div class="tour-veil"></div><div class="tour-hole" id="tour-hole" onclick="tourNext()"></div><div class="tour-card" id="tour-card" role="dialog" aria-modal="true" aria-live="polite"></div>`;
       document.body.appendChild(el);
       _tourRepos = () => positionTourHole();
       window.addEventListener('resize', _tourRepos);
       window.addEventListener('scroll', _tourRepos, true);
+      document.addEventListener('keydown', _tourKey);
     }
     paintTourStep();
   }
+  // Клавиатура на ПК: → / Enter — дальше, ← — назад, Esc — закрыть
+  function _tourKey(e) {
+    if (!document.getElementById('app-tour')) return;
+    if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); const st = _tourSteps[_tourIdx]; if (st && st.final) tourFinishLesson(); else tourNext(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); tourBack(); }
+    else if (e.key === 'Escape') { e.preventDefault(); tourSkip(); }
+  }
+  function tourBack() { if (_tourIdx > 0) { _tourIdx--; paintTourStep(); } }
+  function _tourName() { try { const u = Store.get('user'); return (u && !u.guest && u.name) ? String(u.name).split(' ')[0] : ''; } catch (_) { return ''; } }
   function endAppTour() {
     document.getElementById('app-tour')?.remove();
+    document.removeEventListener('keydown', _tourKey);
     if (_tourRepos) {
       window.removeEventListener('resize', _tourRepos);
       window.removeEventListener('scroll', _tourRepos, true);
@@ -49053,8 +49288,10 @@
     const card = document.getElementById('tour-card');
     if (!root || !hole || !card) return;
     const isFinal = !_tourTarget;
+    const stNow = _tourSteps[_tourIdx];
     root.classList.toggle('final', isFinal);
     card.classList.toggle('final', isFinal);
+    card.classList.toggle('hello', !!(stNow && (stNow.hello || stNow.final)));
     if (isFinal) { hole.style.display = 'none'; card.classList.remove('at-top'); return; }
     const r = _tourTarget.getBoundingClientRect();
     const pad = 8;
@@ -49071,22 +49308,36 @@
     const st = _tourSteps[_tourIdx];
     const card = document.getElementById('tour-card');
     if (!st || !card) return;
-    if (!st.final) { try { switchScreen(st.screen); } catch (_) {} }
-    const dots = _tourSteps.map((_, i) => `<span class="${i <= _tourIdx ? 'on' : ''}"></span>`).join('');
+    if (!st.final && !st.hello) { try { switchScreen(st.screen); } catch (_) {} }
+    const name = _tourName();
+    // Шаги-места (без приветствия и финала) — для счётчика «2 / 7»
+    const places = _tourSteps.filter(s => !s.hello && !s.final);
+    const placeNo = places.indexOf(st) + 1;
+    const pct = Math.round(100 * _tourIdx / Math.max(1, _tourSteps.length - 1));
+    // Комдори меняет позу от шага к шагу
+    const bears = ['assets/bear1.webp', 'assets/bear2.webp', 'assets/bear3.webp', 'assets/bear5.webp'];
+    const bear = st.final ? 'assets/bear3.webp' : bears[_tourIdx % bears.length];
+    const title = st.hello ? (name ? t('tour.hi.t', { name: escHtml(name) }) : t('tour.hi.tNoName'))
+      : st.final ? (name ? t('tour.fin.tName', { name: escHtml(name) }) : t(st.tk)) : t(st.tk);
+    const big = st.hello || st.final;
     card.innerHTML = `
-      <img class="tour-bear" src="assets/bear1.webp" alt="" onerror="this.style.display='none'">
+      ${big ? `<div class="tour-hero" aria-hidden="true"><img class="tour-hero-art" src="${document.getElementById('auth-art-img')?.getAttribute('src') || 'assets/auth/spring-wide.webp'}" alt="" onerror="this.remove()"><img class="tour-hero-bear" src="${bear}" alt="" onerror="this.remove()"></div>` : `<img class="tour-bear" src="${bear}" alt="" onerror="this.style.display='none'">`}
       <div class="tour-card-body">
-        <div class="tour-dots">${dots}</div>
-        <div class="tour-title">${t(st.tk)}</div>
+        ${big ? '' : `<div class="tour-progress"><span class="tour-bar"><i style="width:${pct}%"></i></span><span class="tour-count">${placeNo} / ${places.length}</span></div>`}
+        <div class="tour-title">${title}</div>
         <div class="tour-sub">${t(st.sk)}</div>
         <div class="tour-btns">
-          <button class="btn btn-ghost" onclick="tourSkip()">${st.final ? t('gate.later') : t('tour.skip')}</button>
-          ${st.final
-            ? `<button class="btn btn-primary" onclick="tourFinishLesson()">${t('tour.startLesson')}</button>`
-            : `<button class="btn btn-primary" onclick="tourNext()">${t('tour.next')}</button>`}
+          ${st.hello ? `<button class="btn btn-ghost" onclick="tourSkip()">${t('gate.later')}</button><button class="btn btn-primary" onclick="tourNext()">${t('tour.go')}</button>`
+          : st.final ? `<button class="btn btn-ghost" onclick="tourSkip()">${t('gate.later')}</button><button class="btn btn-primary" onclick="tourFinishLesson()">${t('tour.startLesson')}</button>`
+          : `<button class="btn btn-ghost tour-back" onclick="tourBack()" aria-label="${escHtml(t('tour.back'))}" ${_tourIdx <= 1 ? 'disabled' : ''}><i class="fa-solid fa-chevron-left"></i></button><button class="btn btn-ghost" onclick="tourSkip()">${t('tour.skip')}</button><button class="btn btn-primary" onclick="tourNext()">${t('tour.next')}</button>`}
         </div>
       </div>`;
-    if (st.final) { _tourTarget = null; positionTourHole(); return; }
+    card.classList.remove('tour-in'); void card.offsetWidth; card.classList.add('tour-in');
+    if (st.hello || st.final) {
+      _tourTarget = null; positionTourHole();
+      if (st.final || (st.hello && name)) { try { if (!getSettings().calmMotion) spawnConfetti(); } catch (_) {} }
+      return;
+    }
     // дать экрану отрисоваться, затем навести прожектор
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (!document.getElementById('app-tour')) return;
@@ -49368,6 +49619,7 @@
   try { initSupabaseSession(); } catch (_) {}
   // В нашем APK кнопки «Войти через Google» нет: Google не пускает вход во встроенном браузере
   try { hideGoogleInApp(); } catch (_) {}
+  try { _authArt(); } catch (_) {}
   // У Мади: собрать/освежить тонкий справочник usersPublic и увезти base64-медиа
   // (профили, лента) в Storage — после запуска приложения, чтобы не тормозить старт.
   setTimeout(async () => {

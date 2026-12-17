@@ -91,11 +91,11 @@
      вводят анимации из styles.css, поэтому без «мигания»; логотип не трогаем (fanUnfurl). -->
 <style>#intro{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;background:radial-gradient(120% 90% at 50% 35%,#FFFCF8 0%,#FFF4F0 38%,#FBE8EA 78%,#F2D5DA 100%)}#intro>.intro-tagline,#intro>.intro-subline,#intro>.intro-cta{opacity:0}</style>
 
-<link rel="stylesheet" href="styles.css?v=e8a3ef9a74">
+<link rel="stylesheet" href="styles.css?v=d95e60a142">
 
 <!-- Предзагрузка тяжёлого JS: скачивание стартует сразу, параллельно с CSS/шрифтами -->
 <link rel="preload" href="assets/textbook/textbook-data.js?v=1078521831" as="script">
-<link rel="preload" href="app.js?v=faac62571d" as="script">
+<link rel="preload" href="app.js?v=452732aba2" as="script">
 </head>
 
 <body>
@@ -570,7 +570,7 @@
         <div style="font-size:24px; color:var(--rose);">+</div>
         <div id="vowel-display" class="ko" style="width:54px; height:54px; background:var(--rose); color:white; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:28px; font-weight:700;">ㅏ</div>
         <div style="font-size:24px; color:var(--rose);">=</div>
-        <div id="result-display" class="ko" style="width:54px; height:54px; background:var(--berry); color:white; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:28px; font-weight:700;">가</div>
+        <div id="result-display" class="ko" style="width:54px; height:54px; background:var(--duo-berry, var(--berry)); color:white; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:28px; font-weight:700;">가</div>
       </div>
 
       <!-- Consonants -->
@@ -836,60 +836,55 @@
 
     <div style="padding: 24px 20px;">
       <!-- LOGIN / REGISTER (shown when guest) -->
-      <div id="auth-section" style="margin-bottom: 24px;">
-        <div class="card card-padded" style="background: var(--grad-cream);">
-          <div style="text-align:center; margin-bottom: 18px;">
-            <div style="font-size:34px;">🌸</div>
-            <div class="display" style="font-size:20px; color:var(--berry); margin-top:4px;" data-i18n="auth.title">Войди в дневник</div>
-            <div style="font-size:12px; color:var(--soft); margin-top:4px;" data-i18n="auth.sub">чтобы сохранять прогресс и стрик</div>
+      <!-- 17.12.2026: вход «как в дневнике» — картинка Сеула (весна / зима по сезону, _authArt) + форма сразу,
+           без лишнего шага «Войти через Email». Телефон: широкая картинка сверху; планшет: веранда с дневником;
+           ПК и телефон лёжа: высокая картинка слева, форма справа. -->
+      <div id="auth-section" class="auth-x" style="margin-bottom: 24px;">
+        <div class="card auth-x-card">
+          <div class="auth-x-art" aria-hidden="true">
+            <picture>
+              <source id="auth-art-tall" media="(min-width: 1024px), (orientation: landscape) and (max-height: 560px)">
+              <source id="auth-art-mid" media="(min-width: 600px)">
+              <img id="auth-art-img" alt="" loading="lazy" decoding="async" onload="this.classList.add('is-in')">
+            </picture>
+            <div class="auth-x-hello"><span class="ko">안녕!</span><small data-i18n="auth.hello">аннён — «привет»</small></div>
           </div>
-          <!-- Способы входа: Email / Google -->
-          <div style="display:grid; gap:9px;">
-            <button onclick="authShowEmail()" class="btn btn-primary btn-block" style="display:flex; align-items:center; justify-content:center; gap:9px;">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 6.5C3 5.12 4.12 4 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11Zm2.2-.2 6.3 5.04c.3.24.7.24 1 0l6.3-5.04" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span data-i18n="auth.email">Войти через Email</span>
-            </button>
-            <!-- Google: Firebase Auth во всплывающем окне (loginWithGoogle). Аккаунт у нас —
-                 по почте, поэтому ученица с тем же Gmail попадает в свой прогресс. В нашем
-                 APK блок скрыт (hideGoogleInApp): Google не пускает вход во встроенном браузере. -->
-            <div id="auth-google-wrap" style="display:grid; gap:9px;">
-              <button type="button" onclick="loginWithGoogle()" class="btn btn-block auth-google" style="display:flex; align-items:center; justify-content:center; gap:10px;">
-                <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
-                <span data-i18n="auth.google">Войти через Google</span>
-              </button>
-              <div class="auth-google-note">
-                <span data-i18n="auth.google.old">Уже есть аккаунт? Входи как раньше — через Email.</span><br>
-                <button type="button" class="auth-google-terms" onclick="showTermsModal()" data-i18n="auth.google.terms">Входя через Google, ты принимаешь условия использования</button>
+          <div class="auth-x-body">
+            <div class="auth-x-head">
+              <div class="display auth-x-title"><span class="auth-x-t-login" data-i18n="auth.title">Войди в дневник</span><span class="auth-x-t-reg" data-i18n="auth.titleReg">Создать аккаунт</span> <span aria-hidden="true">🌸</span></div>
+            </div>
+            <!-- Email-вход: классические вход/регистрация (Firebase Auth). Теперь открыт сразу. -->
+            <div id="auth-email-block" style="display:block;">
+            <div class="auth-tabs" style="display:none;">
+              <button id="tab-login" onclick="showAuthTab('login')" class="auth-tab auth-tab-active" data-i18n="auth.tabLogin">Вход</button>
+              <button id="tab-register" onclick="showAuthTab('register')" class="auth-tab" data-i18n="auth.tabRegister">Регистрация</button>
+            </div>
+            <div id="form-login" style="display:flex; flex-direction:column; gap:8px;">
+              <span class="auth-field"><i class="fa-solid fa-user" aria-hidden="true"></i><input id="li-name" class="input" placeholder="Имя или email" data-i18n-ph="auth.ph.nameOrEmail" aria-label="Имя или email" autocomplete="username" enterkeyhint="next" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('li-pass').focus();}"></span>
+              <div class="pass-wrap auth-field"><i class="fa-solid fa-lock" aria-hidden="true"></i>
+                <input id="li-pass" class="input" type="password" placeholder="Пароль" data-i18n-ph="auth.ph.pass" aria-label="Пароль" autocomplete="current-password" enterkeyhint="go" onkeydown="if(event.key==='Enter'){event.preventDefault();loginUser();}">
+                <button type="button" class="pass-toggle" onclick="togglePass(this)" aria-label="Показать пароль" data-i18n-aria="a11y.showPass" tabindex="-1"><i class="fa-solid fa-eye"></i></button>
               </div>
+              <div class="auth-x-forgot"><button type="button" class="auth-x-link" onclick="showForgotPassword()" data-i18n="auth.forgot">Забыла пароль?</button></div>
+              <button onclick="loginUser()" class="btn btn-primary btn-block auth-x-submit" data-i18n="auth.loginBtn">Войти 🌸</button>
+              <!-- Появляется после неудачного входа с Gmail: если ученица хоть раз входила
+                   через Google, Firebase снимает с аккаунта пароль (почту мы не подтверждали) -->
+              <button type="button" id="li-google-hint" class="auth-google-hint" onclick="loginWithGoogle()" style="display:none;" data-i18n="auth.google.pwHint">Входила через Google? Нажми сюда — войдём через Google</button>
             </div>
-          </div>
-
-          <!-- Email-вход: классические вход/регистрация (Firebase Auth) -->
-          <div id="auth-email-block" style="display:none; margin-top:16px;">
-          <div class="auth-tabs">
-            <button id="tab-login" onclick="showAuthTab('login')" class="auth-tab auth-tab-active" data-i18n="auth.tabLogin">Вход</button>
-            <button id="tab-register" onclick="showAuthTab('register')" class="auth-tab" data-i18n="auth.tabRegister">Регистрация</button>
-          </div>
-          <div id="form-login" style="display:flex; flex-direction:column; gap:10px;">
-            <input id="li-name" class="input" placeholder="Имя или email" data-i18n-ph="auth.ph.nameOrEmail">
-            <div class="pass-wrap">
-              <input id="li-pass" class="input" type="password" placeholder="Пароль" data-i18n-ph="auth.ph.pass">
-              <button type="button" class="pass-toggle" onclick="togglePass(this)" aria-label="Показать пароль" data-i18n-aria="a11y.showPass" tabindex="-1"><i class="fa-solid fa-eye"></i></button>
-            </div>
-            <button onclick="loginUser()" class="btn btn-primary btn-block" style="margin-top:4px;" data-i18n="auth.loginBtn">Войти 🌸</button>
-            <div style="text-align:center; font-size:11px; color:var(--soft); margin-top:2px;"><span data-i18n="auth.forgot">Забыла пароль?</span> <span onclick="showForgotPassword()" style="color:var(--coral); cursor:pointer; font-weight:600;" data-i18n="auth.restore">Восстановить</span></div>
-            <!-- Появляется после неудачного входа с Gmail: если ученица хоть раз входила
-                 через Google, Firebase снимает с аккаунта пароль (почту мы не подтверждали) -->
-            <button type="button" id="li-google-hint" class="auth-google-hint" onclick="loginWithGoogle()" style="display:none;" data-i18n="auth.google.pwHint">Входила через Google? Нажми сюда — войдём через Google</button>
-          </div>
           <div id="form-register" style="display:none; flex-direction:column; gap:10px;">
-            <input id="rg-name" class="input" placeholder="Как тебя зовут?" data-i18n-ph="auth.ph.name">
-            <input id="rg-email" class="input" type="email" placeholder="Email">
-            <div class="pass-wrap">
+            <!-- Уже ответила в знакомстве (имя, уровень) — не переспрашиваем, показываем строкой с «Изменить» (_regPrefill) -->
+            <div id="rg-known" class="rg-known" style="display:none;">
+              <span class="rg-known-ico" aria-hidden="true">👋</span>
+              <span class="rg-known-txt"><b id="rg-known-name"></b><span id="rg-known-lvl"></span></span>
+              <button type="button" class="auth-x-link" onclick="regEditKnown()" data-i18n="rg.edit">Изменить</button>
+            </div>
+            <span class="auth-field" id="rg-name-field"><i class="fa-solid fa-user" aria-hidden="true"></i><input id="rg-name" class="input" placeholder="Как тебя зовут?" data-i18n-ph="auth.ph.name"></span>
+            <span class="auth-field"><i class="fa-solid fa-envelope" aria-hidden="true"></i><input id="rg-email" class="input" type="email" placeholder="Email" autocomplete="email"></span>
+            <div class="pass-wrap auth-field"><i class="fa-solid fa-lock" aria-hidden="true"></i>
               <input id="rg-pass" class="input" type="password" placeholder="Придумай пароль (≥6 символов)" data-i18n-ph="auth.ph.newPass">
               <button type="button" class="pass-toggle" onclick="togglePass(this)" aria-label="Показать пароль" data-i18n-aria="a11y.showPass" tabindex="-1"><i class="fa-solid fa-eye"></i></button>
             </div>
-            <div style="display:flex; flex-direction:column; gap:7px; padding:2px 2px 0;">
+            <div id="rg-level-block" style="display:flex; flex-direction:column; gap:7px; padding:2px 2px 0;">
               <div style="font-size:11px; color:var(--soft); letter-spacing:.04em;" data-i18n="lvl.pick">Твой уровень корейского</div>
               <div id="rg-level-row" style="display:flex; flex-wrap:wrap; gap:6px;">
                 <button type="button" class="lvl-chip" data-level="beginner" aria-pressed="false" onclick="pickRegLevel(this)">초급 · <span data-i18n="lvl.beginner">Начальный</span></button>
@@ -902,8 +897,12 @@
             </div>
             <!-- Страна — для цен в местной валюте. Предвыбирается по часовому поясу
                  (initRegCountry), ученица только подтверждает или меняет. -->
-            <div style="display:flex; flex-direction:column; gap:7px; padding:2px 2px 0;">
-              <div style="font-size:11px; color:var(--soft); letter-spacing:.04em;"><span data-i18n="country.pick">Страна</span> · <span data-i18n="country.pickSub">цены покажем в твоей валюте</span></div>
+            <div id="rg-country-block" class="rg-fold-block" style="display:flex; flex-direction:column; gap:7px; padding:2px 2px 0;">
+              <button type="button" class="rg-fold" id="rg-country-fold" onclick="regToggleCountry()" aria-expanded="false" aria-controls="rg-country-row">
+                <span class="rg-fold-main"><span data-i18n="country.pick">Страна</span>: <span id="rg-country-cur"></span></span>
+                <span class="rg-fold-sub" data-i18n="country.pickSub">цены покажем в твоей валюте</span>
+                <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+              </button>
               <div id="rg-country-row" style="display:flex; flex-wrap:wrap; gap:6px;">
                 <button type="button" class="lvl-chip" data-country="UZ" aria-pressed="false" onclick="pickRegCountry(this)"><img class="cflag" src="assets/flags/uz.svg" alt="" width="20" height="15" decoding="async"> <span data-i18n="country.UZ">Узбекистан</span></button>
                 <button type="button" class="lvl-chip" data-country="KZ" aria-pressed="false" onclick="pickRegCountry(this)"><img class="cflag" src="assets/flags/kz.svg" alt="" width="20" height="15" decoding="async"> <span data-i18n="country.KZ">Казахстан</span></button>
@@ -920,14 +919,21 @@
             </label>
             <button onclick="registerUser()" class="btn btn-primary btn-block" style="margin-top:4px;" data-i18n="auth.registerBtn">Создать аккаунт ✨</button>
           </div>
-          </div><!-- /auth-email-block -->
-          <div style="display:flex; align-items:center; gap:10px; margin:16px 0 12px;">
-            <div style="flex:1; height:1px; background:var(--line);"></div>
-            <div style="font-size:10px; color:var(--soft); letter-spacing:.15em;" data-i18n="auth.or">ИЛИ</div>
-            <div style="flex:1; height:1px; background:var(--line);"></div>
+            </div><!-- /auth-email-block -->
+            <!-- Google: Firebase Auth во всплывающем окне (loginWithGoogle). Аккаунт у нас —
+                 по почте, поэтому ученица с тем же Gmail попадает в свой прогресс. В нашем
+                 APK без нативного моста блок скрыт (hideGoogleInApp). -->
+            <div id="auth-google-wrap" class="auth-x-google">
+              <div class="auth-x-or"><span data-i18n="auth.or">ИЛИ</span></div>
+              <button type="button" onclick="loginWithGoogle()" class="btn btn-block auth-google" style="display:flex; align-items:center; justify-content:center; gap:10px;">
+                <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+                <span data-i18n="auth.google">Войти через Google</span>
+              </button>
+            </div>
+            <div class="auth-x-switch auth-x-sw-login"><span data-i18n="auth.noAcc">Нет аккаунта?</span> <button type="button" class="auth-x-link" onclick="regStart()" data-i18n="auth.create">Создать аккаунт</button></div>
+            <div class="auth-x-switch auth-x-sw-reg"><span data-i18n="auth.haveAcc">Уже есть аккаунт?</span> <button type="button" class="auth-x-link" onclick="showAuthTab('login'); document.getElementById('li-name')?.focus();" data-i18n="auth.signIn">Войти</button></div>
+            <button type="button" onclick="loginUser(t('auth.guestF') + ' 🌸')" class="auth-x-guest"><span data-i18n="auth.guestCta">Продолжить как гость</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
           </div>
-          <button onclick="loginUser(t('auth.guestF') + ' 🌸')" class="btn btn-ghost btn-block" data-i18n="auth.guestCta">Продолжить как гость</button>
-          <div style="font-size:10px; color:var(--hush); text-align:center; margin-top:8px; line-height:1.5;" data-i18n="auth.guestNote">При регистрации весь прогресс гостя (XP, стрик, словарик) переедет в аккаунт автоматически 🌸</div>
         </div>
       </div>
 
@@ -1346,13 +1352,13 @@
 <!-- ─────────────── DATA + LOGIC ─────────────── -->
 <!-- У каждого файла своя версия = отпечаток его содержимого (ставит docs/perf/version.js перед выкладкой):
      после обновления браузер перекачивает только те файлы, которые реально изменились. -->
-<script>window.KM_V = {"assets/topik/exams-data.js":"ab71b27afb","assets/i18n/dc-en.js":"550107205e","assets/i18n/dc-uz.js":"2b43693d06","assets/i18n/dc-kk.js":"d4dd663aee"};</script>
+<script>window.KM_V = {"assets/topik/exams-data.js":"41b7118c4c","assets/i18n/dc-en.js":"550107205e","assets/i18n/dc-uz.js":"2b43693d06","assets/i18n/dc-kk.js":"d4dd663aee"};</script>
 <script src="assets/textbook/textbook-data.js?v=1078521831"></script>
 <script src="assets/komdori/komdori.js?v=e233334a8b"></script>
-<script src="assets/i18n/ui.js?v=991f601c36"></script>
-<script src="assets/i18n/ui-kk.js?v=e204271dc2"></script>
+<script src="assets/i18n/ui.js?v=4a63f5edae"></script>
+<script src="assets/i18n/ui-kk.js?v=4f9fb5c5f6"></script>
 <script src="assets/data/reference.js?v=a3533af040"></script>
-<script src="app.js?v=faac62571d"></script>
+<script src="app.js?v=452732aba2"></script>
 
 </body>
 </html>

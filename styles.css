@@ -6358,6 +6358,16 @@ body.calm-motion .talk-wave i { height: 10px; }
   .btn.quiz-correct-pop:active,
   .btn.quiz-wrong-shake:active { transform: none !important; }
 
+  /* Разбор ответа в квиз-играх (quizVerdict) — вид K-Pop Fill: итог, «твой / верный ответ», пояснение, «Дальше» */
+  .quiz-verdict { text-align: left; margin-top: 16px; }
+  .quiz-verdict .qv-pre { font-size: 22px; line-height: 1; }
+  .quiz-verdict .qv-next { display: block; width: 100%; min-height: 50px; margin-top: 14px; border-radius: 14px; font-size: 15px; font-weight: 700; }
+  .quiz-verdict .kp-ans.is-ok .kp-ans-w { padding-right: 0; }
+  /* хост внутри подсказки («Частицы», «Собери слово/фразу»): без отступа сверху у подсказки */
+  #pt-why:has(> .quiz-verdict), #build-why:has(> .quiz-verdict), #sentence-why:has(> .quiz-verdict) { min-height: 0 !important; margin-top: 0 !important; }
+  /* пока виден разбор, подсказка «+N XP за правильный» под вариантами не нужна */
+  #game-modal .game-page-card:has(.quiz-verdict) > div[style*="display:grid"] + div[style*="font-size:1"]:not([id]):not(:has(.quiz-verdict)) { display: none; }
+
   /* Кнопка «Дальше →» в квиз-играх после ошибки — ждём, пока ученица прочитает
      разбор, вместо авто-перехода по таймеру (отзыв 09.07). */
   .quiz-next-btn {
@@ -7790,6 +7800,15 @@ body.calm-motion .talk-wave i { height: 10px; }
   .mem-card.matched { opacity: .82; }
   @keyframes memMatchPop { 0%,100% { transform: scale(1);} 45% { transform: scale(1.08);} }
   body.calm-motion .mem-card-inner { transition: none; }
+  /* Размер текста — от размера карточки (17.12.2026: на планшете/ПК карточки 160–200px, а текст был 12px).
+     Доска не выше окна: ширина сетки ограничена высотой экрана, чтобы 4 ряда помещались без прокрутки. */
+  .mem-card { container-type: inline-size; }
+  .mem-front .mem-ko { font-size: clamp(18px, 26cqi, 44px); font-weight: 800; color: var(--berry); line-height: 1.15; word-break: keep-all; overflow-wrap: anywhere; }
+  .mem-front .mem-ru { font-size: clamp(12px, 14cqi, 22px); font-weight: 600; color: var(--berry); line-height: 1.2; overflow-wrap: anywhere; hyphens: auto; }
+  .mem-front .mem-ko.mem-long { font-size: clamp(16px, 19cqi, 34px); }   /* 4+ слога — в одну строку, без переноса по слогу */
+  .mem-front .mem-ru.mem-rlong { font-size: clamp(10px, 12cqi, 19px); letter-spacing: -.02em; }   /* длинное русское слово — целиком; остальное дожимает _memFit() */
+  @container (max-width: 100px) { .mem-front { padding: 3px; } }   /* узкая карточка телефона: место под «договариваюсь» */
+  html:not(.km-land) .mem-grid { max-width: max(300px, min(100%, calc(100dvh - 230px))); margin-left: auto; margin-right: auto; }
 
   /* Выбор пола в настройках */
   .gender-pick { padding: 12px 4px 6px; }
@@ -10542,7 +10561,7 @@ html.km-land #game-modal .game-page-card:has(> .mem-grid) .mem-card {
   height: clamp(60px, calc(50dvh - 84px), 130px);
 }
 /* 8 в ряд: слово чуть мельче (22→20px), чтобы 4 слога влезали в строку; перенос по пробелам */
-html.km-land #game-modal .game-page-card:has(> .mem-grid) .mem-front .ko { font-size: 20px !important; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.15; }
+html.km-land #game-modal .game-page-card:has(> .mem-grid) .mem-front .ko { font-size: 20px; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.15; }
 html.km-land #game-modal .game-page-card:has(> .mem-grid) .mem-front > span:not(.ko) { overflow-wrap: anywhere; }
 /* меньше пар («Мои слова», 3–7 пар) — столько колонок, чтобы вышло ровно 2 ряда */
 html.km-land #game-modal .mem-grid:has(> .mem-card:nth-child(6):last-child) { --mem-cols: 3; }
@@ -10654,7 +10673,7 @@ html.km-land #game-modal .game-page-card:has(> div > button:is([onclick="startMa
    правила ≥1024px (ПК, 10" планшеты) не трогаются. */
 @media (min-width: 900px) and (max-width: 1023.98px) and (pointer: coarse) and (min-device-width: 600px) and (min-device-height: 600px) {
   /* Память: доска 8×2 (меньше пар — столько колонок, чтобы вышло 2 ряда) */
-  #game-modal .game-page-card:has(> .mem-grid) .mem-grid { --mem-cols: 8; grid-template-columns: repeat(var(--mem-cols), minmax(0, 1fr)); gap: 9px; }
+  #game-modal .game-page-card:has(> .mem-grid) .mem-grid { --mem-cols: 8; grid-template-columns: repeat(var(--mem-cols), minmax(0, 1fr)); gap: 9px; max-width: none; }
   #game-modal .mem-grid:has(> .mem-card:nth-child(6):last-child) { --mem-cols: 3; }
   #game-modal .mem-grid:has(> .mem-card:nth-child(8):last-child) { --mem-cols: 4; }
   #game-modal .mem-grid:has(> .mem-card:nth-child(10):last-child) { --mem-cols: 5; }
@@ -12271,51 +12290,15 @@ html.km-land #screen-profile .wxc-bar-track { height: 60px; }
   html.km-land #profile-guest-card > :last-child { flex: 0 0 auto; width: min(46%, 340px); }
 }
 
-/* ═════════ Вход / регистрация (#auth-section) ═════════ */
-html.km-land #auth-section { margin-bottom: 12px !important; }
-html.km-land #auth-section > .card { max-width: 560px; margin: 0 auto; padding: 18px 22px; }
-html.km-land #auth-section > .card > :first-child { margin-bottom: 12px !important; }
-html.km-land #auth-section > .card > :first-child > :first-child { font-size: 28px !important; line-height: 1.1; }
-/* Первый экран (email-вход ещё закрыт, от 640px): приветствие слева, способы входа,
-   «ИЛИ» и «Продолжить как гость» справа — всё видно без прокрутки */
-@media (min-width: 640px) {
-  html.km-land #auth-section > .card:not(:has(> #auth-email-block[style*="block"])) {
-    max-width: 780px;
-    display: grid;
-    grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
-    column-gap: 28px;
-    align-items: center;
-  }
-  html.km-land #auth-section > .card:not(:has(> #auth-email-block[style*="block"])) > * { grid-column: 2; min-width: 0; }
-  html.km-land #auth-section > .card:not(:has(> #auth-email-block[style*="block"])) > :first-child { grid-column: 1; grid-row: 1 / span 5; margin: 0 !important; }
-  html.km-land #auth-section > .card:not(:has(> #auth-email-block[style*="block"])) > :first-child > :first-child { font-size: 40px !important; }
-  html.km-land #auth-section > .card:not(:has(> #auth-email-block[style*="block"])) > :nth-child(4) { margin: 12px 0 10px !important; }
-}
-/* Открыт email-вход (от 640px): способы входа слева, форма справа */
-@media (min-width: 640px) {
-  html.km-land #auth-section > .card:has(> #auth-email-block[style*="block"]) {
-    max-width: none;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-    grid-template-rows: 1fr auto auto auto auto auto 1fr;
-    column-gap: 22px;
-  }
-  html.km-land #auth-section > .card:has(> #auth-email-block[style*="block"]) > * { grid-column: 1; min-width: 0; }
-  html.km-land #auth-section > .card:has(> #auth-email-block[style*="block"]) > :nth-child(1) { grid-row: 2; }
-  html.km-land #auth-section > .card:has(> #auth-email-block[style*="block"]) > :nth-child(2) { grid-row: 3; }
-  html.km-land #auth-section > .card:has(> #auth-email-block[style*="block"]) > :nth-child(4) { grid-row: 4; }
-  html.km-land #auth-section > .card:has(> #auth-email-block[style*="block"]) > :nth-child(5) { grid-row: 5; }
-  html.km-land #auth-section > .card:has(> #auth-email-block[style*="block"]) > :nth-child(6) { grid-row: 6; }
-  html.km-land #auth-section > .card:has(> #auth-email-block[style*="block"]) > #auth-email-block { grid-column: 2; grid-row: 1 / -1; margin-top: 0 !important; }
-}
+/* ═════════ Вход / регистрация (#auth-section) — раскладка лёжа: в конце файла, блок «Вход 17.12.2026» ═════════ */
 /* Регистрация: имя и email — в одну строку */
 html.km-land #form-register { flex-direction: row !important; flex-wrap: wrap; }
 html.km-land #form-register > * { flex: 1 1 100%; min-width: 0; }
-html.km-land #form-register > #rg-name, html.km-land #form-register > #rg-email { flex: 1 1 40%; }
+html.km-land #form-register > .auth-field:has(#rg-name), html.km-land #form-register > .auth-field:has(#rg-email) { flex: 1 1 40%; }
 /* …кроме узкой правой колонки (640–799px): там поля друг под другом */
 @media (min-width: 640px) and (max-width: 799.98px) {
-  html.km-land #auth-section > .card:has(> #auth-email-block[style*="block"]) #form-register > #rg-name,
-  html.km-land #auth-section > .card:has(> #auth-email-block[style*="block"]) #form-register > #rg-email { flex-basis: 100%; }
+  html.km-land #form-register > .auth-field:has(#rg-name),
+  html.km-land #form-register > .auth-field:has(#rg-email) { flex-basis: 100%; }
 }
 /* Поле в фокусе при открытой клавиатуре не уходит под липкую шапку */
 html.km-land #auth-section .input { scroll-margin-top: 64px; scroll-margin-bottom: 10px; }
@@ -13440,10 +13423,19 @@ body.calm-motion .culture-banner.has-photo .culture-photo { animation: none; }
   html:not(.km-land) .culture-banner.has-photo > div:last-child { max-width: 40%; }
   html:not(.km-land) .culture-banner.has-photo #culture-title { font-size: 22px !important; }
 }
-/* календарь: карточки «Скоро» с фото праздника сверху */
-.cal-up-card.has-photo { padding-top: 0 !important; overflow: hidden !important; }
-.cal-up-photo { display: block; width: calc(100% + 24px); max-width: none; margin: 0 -12px 10px; height: 78px; object-fit: cover; object-position: 78% 50%; }
+/* календарь: карточки «Скоро» — фото праздника на всю карточку, текст поверх по тёмному градиенту снизу (17.12.2026) */
+.cal-up-card.has-photo { position: relative; isolation: isolate; overflow: hidden !important; display: flex; flex-direction: column; justify-content: flex-end; min-height: 0; aspect-ratio: 5 / 4; padding: 12px 12px 11px !important; border: 0 !important; background: #3A2530 !important; }
+.cal-up-photo { position: absolute; inset: 0; z-index: -2; display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 62% 55%; transition: transform .3s ease-out; }
+.cal-up-card.has-photo::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(180deg, rgba(20,8,14,0) 30%, rgba(20,8,14,.42) 58%, rgba(20,8,14,.82) 100%); }
+.cal-up-card.has-photo:hover .cal-up-photo { transform: scale(1.04); }
 .cal-up-card.has-photo .cal-up-emoji { display: none; }
+.cal-up-card.has-photo .cal-up-top { position: absolute; top: 10px; right: 10px; }
+.cal-up-card.has-photo .cal-up-ko { color: #FFF !important; font-size: 18px !important; margin-top: 0 !important; text-shadow: 0 1px 6px rgba(0,0,0,.45); }
+.cal-up-card.has-photo .cal-up-ru { color: rgba(255,255,255,.92) !important; font-size: 12px !important; text-shadow: 0 1px 4px rgba(0,0,0,.45); }
+.cal-up-card.has-photo .cal-up-foot { margin-top: 8px !important; }
+.cal-up-card.has-photo .cal-up-until { color: rgba(255,255,255,.78) !important; font-size: 8.5px !important; letter-spacing: .04em !important; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cal-up-card.has-photo .cal-up-date { color: #FFF !important; font-size: 15px !important; text-shadow: 0 1px 4px rgba(0,0,0,.4); }
+body.calm-motion .cal-up-photo { transition: none; }
 
 /* ГЛАВНАЯ · «Фокус-таймер»: у залитой плитки рамка карточки (.card ставит её через !important) рисовалась
    тёмной линией между заливкой и нижней кромкой — заметно в тёмных темах в углах. Заливка теперь идёт и под рамкой. */
@@ -13631,3 +13623,157 @@ body.calm-motion .set-group > .set-fold-head, body.calm-motion .set-group > .set
 .set-danger .settings-ico { background: color-mix(in srgb, var(--bad-ink) 14%, transparent); }
 .set-out { margin-top: 10px; }
 .set-del { margin: 8px 0 2px; }
+
+/* ── Разбор ответа (quizVerdict, 17.12.2026) у квизов лёжа: встаёт на место вопроса слева,
+   варианты с подсветкой ✓/✗ остаются справа. Без этого блок уходил в первую строку сетки, над вопросом. */
+html.km-land #game-modal .game-page-card:where(
+  :has(> div > [onclick^="pickMatch"]), :has(> div > [onclick^="pickListen"]),
+  :has(> div > [onclick^="pickTranslate"]), :has(> div > [onclick^="pickNumber"]), :has(> #pt-why)
+  ):has(.quiz-verdict) > div:has(+ div[style*="display:grid"]) { display: none; }
+html.km-land #game-modal .game-page-card:where(
+  :has(> div > [onclick^="pickMatch"]), :has(> div > [onclick^="pickListen"]),
+  :has(> div > [onclick^="pickTranslate"]), :has(> div > [onclick^="pickNumber"]), :has(> #pt-why)
+  ) > :is(.quiz-verdict, #pt-why:has(> .quiz-verdict)) {
+  grid-column: 1; grid-row: 4 / span 4; align-self: center; margin-top: 0 !important;
+}
+html.km-land #game-modal .quiz-verdict { padding: 12px 14px; }
+html.km-land #game-modal .quiz-verdict .kp-ans-row { margin-top: 8px; }
+html.km-land #game-modal .quiz-verdict .qv-next { min-height: 44px; margin-top: 10px; }
+
+/* ═════════ Вход 17.12.2026: картинка Сеула + форма сразу ═════════
+   Телефон: широкая картинка сверху. Планшет: веранда с дневником сверху.
+   ПК (от 1024px) и телефон лёжа: высокая картинка слева, форма справа. */
+#auth-section .auth-x-card { padding: 0; overflow: hidden !important; isolation: isolate; display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; }
+.auth-x-art { position: relative; aspect-ratio: 2.3 / 1; overflow: hidden; border-top-left-radius: inherit; border-top-right-radius: inherit; -webkit-mask-image: -webkit-radial-gradient(white, black); background: linear-gradient(135deg, #F7C9D4, #F6DFCB); }
+#auth-section[data-season="winter"] .auth-x-art { background: linear-gradient(135deg, #8F8DD6, #E9A9C5); }
+.auth-x-art picture, .auth-x-art img { display: block; width: 100%; height: 100%; }
+.auth-x-art img { object-fit: cover; object-position: 50% 45%; opacity: 0; transform: scale(1.03); transition: opacity .3s ease-out, transform .6s ease-out; }
+.auth-x-art img.is-in { opacity: 1; transform: none; }
+.auth-x-art::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(160deg, rgba(60,20,40,.22) 0%, rgba(60,20,40,0) 38%); }
+.auth-x-hello { position: absolute; left: 12px; top: 12px; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; line-height: 1; padding: 8px 12px 7px; border-radius: 14px; color: #FFF8FA; background: rgba(70,24,46,.28); -webkit-backdrop-filter: blur(8px) saturate(1.2); backdrop-filter: blur(8px) saturate(1.2); border: 1px solid rgba(255,255,255,.28); text-shadow: 0 1px 3px rgba(70,20,40,.45); }
+.auth-x-hello .ko { font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
+.auth-x-hello small { font-size: 11px; font-weight: 700; margin-top: 5px; }
+.auth-x-body { display: flex; flex-direction: column; padding: 18px 18px 16px; min-width: 0; }
+.auth-x-head { margin-bottom: 14px; }
+.auth-x-title { font-size: 25px; line-height: 1.15; color: var(--berry); }
+.auth-x-t-reg { display: none; }
+.auth-x-sub { font-size: 12.5px; color: var(--soft); margin-top: 4px; }
+.auth-x-label { font-size: 12.5px; font-weight: 700; color: var(--berry); }
+.auth-x-label-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
+.auth-x-link { background: none; border: 0; padding: 4px 0; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--coral); cursor: pointer; text-underline-offset: 3px; }
+.auth-x-link:hover, .auth-x-link:focus-visible { text-decoration: underline; }
+.auth-field { position: relative; display: block; }
+.auth-field > i { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); z-index: 1; font-size: 14px; color: var(--soft); pointer-events: none; transition: color .2s ease-out; }
+.auth-field > .input { padding-left: 42px !important; }
+.auth-field:focus-within > i { color: var(--coral); }
+.auth-x-submit { margin-top: 8px; }
+.auth-x-or { display: flex; align-items: center; gap: 10px; margin: 16px 0 12px; font-size: 11px; color: var(--soft); letter-spacing: .12em; }
+.auth-x-or::before, .auth-x-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.auth-x-google { display: grid; gap: 8px; }
+.auth-x-switch { margin-top: 14px; text-align: center; font-size: 13px; color: var(--soft); }
+.auth-x-sw-reg { display: none; }
+#auth-section:has(#form-register:not([style*="none"])) .auth-x-t-login,
+#auth-section:has(#form-register:not([style*="none"])) .auth-x-sw-login { display: none; }
+#auth-section:has(#form-register:not([style*="none"])) .auth-x-t-reg { display: inline; }
+#auth-section:has(#form-register:not([style*="none"])) .auth-x-sw-reg { display: block; }
+.auth-x-guest { align-self: center; display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; padding: 9px 14px; border: 0; border-radius: 12px; background: none; font: inherit; font-size: 13.5px; font-weight: 700; color: var(--berry); cursor: pointer; transition: background-color .2s ease-out; }
+.auth-x-guest i { font-size: 12px; color: var(--coral); transition: transform .2s ease-out; }
+.auth-x-guest:hover { background: rgba(var(--accent-rgb), .08); }
+.auth-x-guest:hover i { transform: translateX(3px); }
+.auth-x-guest-note { font-size: 10.5px; line-height: 1.5; text-align: center; color: var(--hush); }
+body.theme-dark .auth-x-art img.is-in { filter: brightness(.8) saturate(.95); }
+body.calm-motion .auth-x-art img { transition: none; transform: none; }
+@media (min-width: 600px) {
+  #auth-section .auth-x-card { max-width: 640px; }
+  .auth-x-art { aspect-ratio: 2.2 / 1; }
+  .auth-x-art img { object-position: 50% 42%; }
+  .auth-x-hello { left: 24px; top: 20px; } .auth-x-hello .ko { font-size: 36px; } .auth-x-hello small { font-size: 12.5px; }
+  .auth-x-body { padding: 26px 34px 22px; }
+  .auth-x-title { font-size: 30px; }
+}
+@media (min-width: 1024px) {
+  #auth-section .auth-x-card { flex-direction: row; max-width: 900px; min-height: 560px; }
+  .auth-x-art { flex: 0 0 43%; aspect-ratio: auto; border-top-right-radius: 0; border-bottom-left-radius: inherit; }
+  .auth-x-art img { object-position: 50% 50%; }
+  .auth-x-hello { left: 28px; top: 34px; } .auth-x-hello .ko { font-size: 46px; } .auth-x-hello small { font-size: 13.5px; }
+  .auth-x-body { flex: 1; justify-content: center; padding: 38px 46px; }
+  .auth-x-title { font-size: 34px; }
+}
+/* телефон лёжа: картинка колонкой слева, форма справа, всё сжато по высоте */
+html.km-land #auth-section { margin-bottom: 12px !important; }
+html.km-land #auth-section .auth-x-card { flex-direction: row; max-width: 860px; min-height: 0; }
+html.km-land .auth-x-art { flex: 0 0 34%; aspect-ratio: auto; border-top-right-radius: 0; border-bottom-left-radius: inherit; }
+html.km-land .auth-x-hello { left: 16px; top: 16px; } html.km-land .auth-x-hello .ko { font-size: 30px; } html.km-land .auth-x-hello small { font-size: 11.5px; }
+html.km-land .auth-x-body { flex: 1; padding: 16px 22px 12px; justify-content: flex-start; }
+html.km-land .auth-x-head { margin-bottom: 8px; }
+html.km-land .auth-x-title { font-size: 22px; }
+html.km-land .auth-x-or { margin: 10px 0 8px; }
+html.km-land .auth-x-switch { margin-top: 8px; }
+
+/* ═════════ Знакомство и регистрация 17.12.2026 ═════════ */
+/* Парню на шаге «Расскажи о себе» — сразу тема и тёмный режим */
+#onboard .ob-theme { margin-top: 6px; padding: 14px 12px 12px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); animation: obThemeIn .28s ease-out; }
+#onboard .ob-theme .theme-swatches { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#onboard .ob-dark-row { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: 12px; padding: 10px 4px 2px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; font-size: 13.5px; font-weight: 700; color: var(--berry); cursor: pointer; }
+@keyframes obThemeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+body.calm-motion #onboard .ob-theme { animation: none; }
+#ob-name.ob-shake { animation: obShake .35s ease-out; border-color: var(--coral) !important; }
+@keyframes obShake { 0%,100% { transform: none; } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+/* Регистрация: имя и уровень из знакомства — одной строкой, поля спрятаны */
+.rg-known { align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(var(--accent-rgb), .08); border: 1px solid var(--line); }
+.rg-known-ico { font-size: 20px; flex-shrink: 0; }
+.rg-known-txt { flex: 1; min-width: 0; font-size: 13.5px; color: var(--berry); line-height: 1.35; }
+.rg-known-txt b { font-weight: 800; }
+.rg-known-txt span { font-weight: 600; color: var(--soft); }
+#form-register.rg-has-name #rg-name-field, #form-register.rg-has-lvl #rg-level-block { display: none !important; }
+/* Страна — свёрнута: строка с флагом, список по нажатию */
+.rg-fold { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; width: 100%; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); font: inherit; text-align: left; cursor: pointer; transition: border-color .2s ease-out; }
+.rg-fold:hover { border-color: var(--rose); }
+.rg-fold-main { font-size: 13px; font-weight: 700; color: var(--berry); }
+.rg-fold-main .cflag { vertical-align: -2px; }
+.rg-fold-sub { grid-column: 1; font-size: 11px; color: var(--soft); margin-top: 2px; }
+.rg-fold > i { grid-column: 2; grid-row: 1 / span 2; color: var(--coral); font-size: 12px; transition: transform .25s ease-out; }
+.rg-fold-block.open .rg-fold > i { transform: rotate(180deg); }
+.rg-fold-block:not(.open) #rg-country-row { display: none !important; }
+.rg-fold-block.open #rg-country-row { animation: obThemeIn .25s ease-out; }
+.auth-x-forgot { display: flex; justify-content: flex-end; margin: -2px 2px 0; }
+/* Знакомство на ПК/планшете лёжа: карточка по центру поверх картинки Сеула (сезон — как у входа) */
+@media (min-width: 900px) {
+  html:not(.km-land) #onboard { padding: 4vh 0; background: #2A2340 url("assets/auth/winter-wide.webp") center / cover no-repeat; }
+  html[data-season="spring"]:not(.km-land) #onboard { background-color: #F3D3DA; background-image: url("assets/auth/spring-wide.webp"); }
+  html:not(.km-land) #onboard::before { content: ''; position: absolute; inset: 0; background: rgba(40, 20, 34, .28); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+  html:not(.km-land) #onboard::after { content: ''; position: absolute; top: 4vh; bottom: 4vh; left: 50%; width: 500px; transform: translateX(-50%); border-radius: 28px; background: linear-gradient(170deg, #FFF7F1 0%, var(--cream) 55%, #FDEFF0 100%); box-shadow: 0 30px 80px -20px rgba(30, 10, 25, .55); }
+  body.theme-dark html:not(.km-land) #onboard::after, html:not(.km-land) body.theme-dark #onboard::after { background: #17181C; }
+  html:not(.km-land) #onboard > * { position: relative; z-index: 1; }
+  html:not(.km-land) #onboard .ob-top, html:not(.km-land) #onboard .ob-body, html:not(.km-land) #onboard .ob-foot { max-width: 460px; }
+}
+/* ═════════ Тур 2.0 (17.12.2026): приветствие с картинкой, счётчик шагов, «Назад», мишка меняет позу ═════════ */
+.tour-card.tour-in { animation: tourIn .28s ease-out; }
+.tour-card.final.tour-in { animation: tourInC .3s ease-out; }
+@keyframes tourIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes tourInC { from { opacity: 0; transform: translateY(-46%) scale(.97); } to { opacity: 1; transform: translateY(-50%); } }
+body.calm-motion .tour-card.tour-in { animation: none; }
+.tour-progress { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
+.tour-bar { flex: 1; height: 5px; border-radius: 999px; background: rgba(var(--accent-rgb), .16); overflow: hidden; }
+.tour-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--rose), var(--coral)); transition: width .3s ease-out; }
+.tour-count { font-size: 11px; font-weight: 800; color: var(--coral); font-variant-numeric: tabular-nums; }
+.tour-btns .tour-back { flex: 0 0 44px !important; padding: 10px 0 !important; }
+.tour-btns .tour-back:disabled { opacity: .35; pointer-events: none; }
+.tour-card .tour-bear { transition: transform .25s ease-out; }
+.tour-card.tour-in .tour-bear { animation: tourBear .45s ease-out; }
+@keyframes tourBear { 0% { transform: translateY(8px) rotate(-6deg); } 60% { transform: translateY(-3px) rotate(3deg); } 100% { transform: none; } }
+/* приветствие и финал — большая карточка с картинкой Сеула и мишкой */
+.tour-card.hello { flex-direction: column; align-items: stretch; gap: 0; max-width: 400px; }
+.tour-card.hello .tour-hero { position: relative; height: 150px; border-radius: 22px 22px 0 0; overflow: hidden; background: linear-gradient(135deg, #8F8DD6, #E9A9C5); }
+.tour-card.hello .tour-hero-art { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tour-card.hello .tour-hero-bear { position: absolute; right: 14px; bottom: -6px; height: 118px; width: auto; filter: drop-shadow(0 8px 14px rgba(0,0,0,.35)); animation: tourBear .6s ease-out; }
+.tour-card.hello .tour-card-body { border-radius: 0 0 22px 22px; border-top: 0; padding: 18px 20px 18px; }
+.tour-card.hello .tour-title { font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 22px; line-height: 1.2; }
+.tour-card.hello .tour-sub { font-size: 13px; margin-top: 6px; }
+.tour-card.hello .tour-btns { margin-top: 16px; }
+.tour-card.hello .tour-btns .btn { padding: 12px 14px; font-size: 13.5px; }
+body.theme-dark .tour-card.hello .tour-hero-art { filter: brightness(.85); }
+html.km-land #app-tour .tour-card.hello { align-items: stretch; }
+html.km-land #app-tour .tour-card.hello .tour-hero { height: 96px; }
+html.km-land #app-tour .tour-card.hello .tour-hero-bear { height: 88px; }
+html.km-land #app-tour .tour-card.hello .tour-title { font-size: 19px; }
