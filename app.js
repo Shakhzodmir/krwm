@@ -1501,11 +1501,14 @@
   };
   // Лунные праздники по годам (главный день; у Соллаля и Чхусока ещё день до и день после).
   // Источник — «월력요항» (우주항공청): 2026 и 2027 официальные, 2028 — расчёт по лунному календарю KASI.
-  // ⚠ До конца 2028 дописать 2029. Года нет в таблице — берём последний известный (даты будут примерными).
+  // 2029 и 2030 (добавлены 18.12.2026) — тоже расчёт по лунному календарю; сверить с «월력요항», когда выйдет.
+  // ⚠ До конца 2030 дописать 2031. Года нет в таблице — берём последний известный (даты будут примерными).
   const KM_LUNAR = {
     2026: { seollal: '02-17', buddha: '05-24', chuseok: '09-25' },
     2027: { seollal: '02-07', buddha: '05-13', chuseok: '09-15' },
-    2028: { seollal: '01-27', buddha: '05-02', chuseok: '10-03' }
+    2028: { seollal: '01-27', buddha: '05-02', chuseok: '10-03' },
+    2029: { seollal: '02-13', buddha: '05-20', chuseok: '09-22' },
+    2030: { seollal: '02-03', buddha: '05-09', chuseok: '09-12' }
   };
   const KM_LUNAR_BASE = { '02-16': ['seollal', -1], '02-17': ['seollal', 0], '02-18': ['seollal', 1], '05-24': ['buddha', 0], '09-24': ['chuseok', -1], '09-25': ['chuseok', 0], '09-26': ['chuseok', 1] };
   const _kmHolCache = {};
@@ -4398,7 +4401,8 @@
     const p = UStore.get('plan', null);
     return (p && PLANS[p.id]) ? p : { id: 'free', period: 'monthly' };
   }
-  function myPlanId() {
+  // Купленный / выданный тариф — без подарка за серию (его и показываем на экране тарифов).
+  function _basePlanId() {
     const u = Store.get('user');
     if (u && u.isAdmin) return 'proai'; // у Мади открыто всё
     const p = myPlanObj();
@@ -4406,6 +4410,65 @@
     // ничего не удаляя (until останется в объекте, просто больше не действует).
     if (p.until && p.until < Date.now()) return 'free';
     return p.id;
+  }
+  // ── Pro AI в подарок за серию ≥ 7 дней (18.12.2026) ──
+  // ПРОИЗВОДНОЕ право: в базу ничего не пишем и купленный срок не трогаем — пока огонёк
+  // горит (последний день серии — сегодня или вчера, UTC, как в recordDayEntered) и в нём
+  // 7+ дней, тариф считается Pro AI. Серия прервалась — право само пропадает.
+  const STREAK_PROAI_DAYS = 7;
+  function liveStreak() {
+    try {
+      const all = [...(stats.dates || []), ...(stats.frozenDates || [])];
+      if (!all.length) return 0;
+      const last = all.sort().pop();
+      const today = new Date().toISOString().slice(0, 10);
+      const y = new Date(); y.setUTCDate(y.getUTCDate() - 1);
+      if (last !== today && last !== y.toISOString().slice(0, 10)) return 0;
+      return computeConsecutiveStreak(stats.dates, stats.frozenDates);
+    } catch (_) { return 0; }
+  }
+  function streakProaiOn() {
+    const u = Store.get('user');
+    if (!u || u.guest || u.isAdmin) return false;
+    if (_basePlanId() === 'proai') return false;           // и так Pro AI — дарить нечего
+    return liveStreak() >= STREAK_PROAI_DAYS;
+  }
+  function myPlanId() {
+    const base = _basePlanId();
+    return (base !== 'proai' && streakProaiOn()) ? 'proai' : base;
+  }
+  // Попап «открыла Pro AI» — один раз на каждую новую серию; тост, когда серия прервалась.
+  function checkStreakProaiGift() {
+    const u = Store.get('user');
+    if (!u || u.guest || u.isAdmin) return;
+    const on = streakProaiOn();
+    const was = !!UStore.get('streakProaiOn', false);
+    if (on === was) return;
+    // попап не поверх знакомства/тура/другого окна — покажем при следующей проверке
+    if (on && (!Store.get('onboardDone') || Store.get('tourPending') || document.getElementById('app-tour') || document.querySelector('.modal-bg'))) return;
+    UStore.set('streakProaiOn', on);
+    try { renderPlanCard(); } catch (_) {}
+    if (on) setTimeout(showStreakProaiModal, 1200);
+    else if (_basePlanId() !== 'proai') toast(t('sproai.lost', { n: STREAK_PROAI_DAYS }));
+  }
+  function showStreakProaiModal() {
+    if (document.getElementById('sproai-popup')) return;
+    const m = document.createElement('div');
+    m.className = 'modal-bg modal-center';
+    m.id = 'sproai-popup';
+    m.onclick = e => { if (e.target === m) m.remove(); };
+    m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+    m.innerHTML = `
+      <div class="modal-card lesson-complete-card">
+        <img src="assets/bear5.webp" alt="" class="lesson-complete-bear" onerror="this.style.display='none'">
+        <div class="page-eyebrow" style="color:var(--coral);">🔥 ${t('sproai.eyebrow', { n: liveStreak() })}</div>
+        <div class="display" style="font-size:22px; color:var(--berry); margin-top:6px; line-height:1.2;">${t('sproai.title')}</div>
+        <div style="margin-top:14px; font-size:13px; color:var(--soft); line-height:1.6; padding:0 8px;">${t('sproai.msg', { n: STREAK_PROAI_DAYS })}</div>
+        <button type="button" class="btn btn-primary" style="margin-top:20px; width:100%; justify-content:center;" onclick="this.closest('.modal-bg').remove(); try { talkOpen(); } catch (_) {}">${t('sproai.cta')}</button>
+        <button type="button" class="btn btn-ghost btn-block" style="margin-top:8px;" onclick="this.closest('.modal-bg').remove()">${t('sproai.later')}</button>
+      </div>`;
+    document.body.appendChild(m);
+    try { if (!getSettings().calmMotion) spawnConfetti(); } catch (_) {}
   }
   // Пришёл ли первый облачный снапшот users/<uid>/plan (ставит planHandler).
   // var — объявление поднимается, ранний вызов не упадёт в TDZ.
@@ -4461,7 +4524,7 @@
   let _trialModalShownSession = false;
   function isOnWelcomeTrial() {
     const p = myPlanObj();
-    return p && p.by === 'welcome-trial' && p.until && p.until > Date.now() && myPlanId() !== 'free';
+    return p && p.by === 'welcome-trial' && p.until && p.until > Date.now() && _basePlanId() !== 'free';
   }
   function trialDaysLeft() {
     const p = myPlanObj();
@@ -4639,11 +4702,18 @@
     if (!u || u.isAdmin) { slot.innerHTML = ''; return; }
     const cur = PLANS[myPlanId()];
     const isFree = cur.id === 'free';
+    const sGift = streakProaiOn();                         // Pro AI в подарок за серию
+    const live = liveStreak();
     // ФАЗА B1: подарочные дни Master от рефералки — показать, сколько осталось
     const po = myPlanObj();
-    const giftDaysLeft = (!isFree && po.until) ? Math.max(0, Math.ceil((po.until - Date.now()) / 86400000)) : 0;
+    const giftDaysLeft = (!isFree && !sGift && po.until) ? Math.max(0, Math.ceil((po.until - Date.now()) / 86400000)) : 0;
     const daysLeft = giftDaysLeft; // срок тарифа (пробный/платный с датой) для отсчёта вверху
-    const giftChip = giftDaysLeft > 0 ? `<span class="chip chip-gold" style="font-size:9.5px; flex-shrink:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${po.by === 'admin' ? '⏳' : '🎁'} ${t('plan.giftDays', { n: giftDaysLeft, name: cur.name })}</span>` : '';
+    const chipCss = 'font-size:9.5px; flex-shrink:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+    // серия 3–6 дней — подсказка «ещё N дн. — и Pro AI в подарок»
+    const nearGift = !sGift && _basePlanId() !== 'proai' && live >= 3 && live < STREAK_PROAI_DAYS;
+    const giftChip = sGift ? `<span class="chip chip-gold" style="${chipCss}">🔥 ${t('sproai.chip')}</span>`
+      : nearGift ? `<span class="chip chip-gold" style="${chipCss}">🔥 ${t('sproai.near', { n: STREAK_PROAI_DAYS - live })}</span>`
+      : giftDaysLeft > 0 ? `<span class="chip chip-gold" style="${chipCss}">${po.by === 'admin' ? '⏳' : '🎁'} ${t('plan.giftDays', { n: giftDaysLeft, name: cur.name })}</span>` : '';
     slot.innerHTML = `
       <div onclick="openPlanPage()" class="card card-press card-padded plan-profile-card ${isFree ? '' : 'plan-profile-paid'}" style="cursor:pointer; display:flex; align-items:center; gap:13px;">
         <div class="plan-profile-ico">${cur.emoji}</div>
@@ -4674,7 +4744,7 @@
       top.innerHTML = `<div class="profile-plan-top-row">
         <button onclick="openPlanPage()" class="profile-plan-chip ${isFree ? '' : 'paid'}" type="button">
           <span class="pf-tile-emo" aria-hidden="true">${cur.emoji}</span>
-          <span class="pf-tile-tx"><span class="pf-pill-cap">${t('ui.r018')}${isFree ? '' : ' · ' + t('ui.r017')}</span><span class="pf-tile-val">${cur.name}</span></span>
+          <span class="pf-tile-tx"><span class="pf-pill-cap">${t('ui.r018')}${isFree ? '' : ' · ' + t('ui.r017')}</span><span class="pf-tile-val">${cur.name}${sGift ? ' 🔥' : ''}</span></span>
           <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
         </button>${countdown}</div>`;
     }
@@ -4747,7 +4817,7 @@
   function _renderPlanPage(highlight) {
     const root = document.getElementById('plan-page-inner');
     if (!root) return;
-    const curId = myPlanId();
+    const curId = _basePlanId();                      // подарок за серию — не «текущий тариф»: Pro AI можно купить
     const yearly = _planPeriod === 'yearly';
     const planCard = p => {
       const isCur = p.id === curId;
@@ -4808,6 +4878,8 @@
         </div>
         <div style="width:36px;"></div>
       </div>
+      ${streakProaiOn() ? `
+      <div class="sproai-banner"><span class="sproai-banner-ico" aria-hidden="true">🔥</span><span class="sproai-banner-tx">${t('sproai.banner', { n: liveStreak() })}</span></div>` : ''}
       ${isOnWelcomeTrial() ? `
       <div onclick="showTrialInfoModal()" style="cursor:pointer; margin:0 14px 4px; background:linear-gradient(135deg, var(--blush), var(--petal)); border:1px solid var(--rose); border-radius:14px; padding:11px 13px; display:flex; align-items:center; gap:10px;">
         <span style="font-size:22px; flex-shrink:0;">🎁</span>
@@ -5128,7 +5200,7 @@
   // Версия сборки: держать ВРУЧНУЮ синхронной с ?v= в index.html при каждом деплое
   // (те же 3 места — stylesheet/preload/script). Используется тихим автообновлением
   // ниже — сама загрузка кода по-прежнему идёт через ?v=.
-  const APP_VERSION = '20261218a';
+  const APP_VERSION = '20261218b';
   // Версия отдельного файла = отпечаток его содержимого из index.html (window.KM_V, ставит
   // docs/perf/version.js). Файл не менялся — адрес тот же, браузер берёт его из кэша, а не
   // перекачивает после каждого обновления сайта. Нет отпечатка — версия сайта, как раньше.
@@ -33147,6 +33219,14 @@
       : { usedSec: 0, quotaSec: _talkPlanQuota(), unlimited: isAdmin() && !_talkSimTier() };
     if (_talk.phase === 'setup') _talkSyncSetup();
   }
+  // В превью и в самом звонке всегда одна и та же стартовая реплика.
+  function _talkOpener(c) {
+    const byMood = (TALK_OPENERS[c.topic] || {})[c.mood] || {};
+    const opener = byMood[c.casual ? 'ban' : 'jon'];
+    if (!opener || !opener.ko) return null;
+    return { ko: opener.ko, tr: skLoc(opener, 'tr'), ru: (opener.ru && (opener.ru[APP_LANG] || opener.ru.ru)) || '' };
+  }
+
   function _talkRenderSetup() {
     const c = _talk;
     const shell = document.getElementById('talk-shell');
@@ -33171,36 +33251,48 @@
         </div>
       </header>
       <div class="talk-body">
-        <div class="talk-body-inner">
-          <div class="talk-face-wrap talk-face-setup" id="talk-setup-face">${kdBearHtml()}</div>
-          <h2 class="talk-q" id="talk-mood-q">${t('talk.setup.q')}</h2>
-          <div class="talk-mood-name" id="talk-mood-name" aria-hidden="true"></div>
-          <div class="talk-slider" id="talk-mood-slider" role="slider" tabindex="0" aria-labelledby="talk-mood-q" aria-valuemin="0" aria-valuemax="2" aria-valuenow="1" aria-valuetext="">
-            <div class="talk-track"></div>
-            <span class="talk-stop" style="left:0%"></span><span class="talk-stop" style="left:50%"></span><span class="talk-stop" style="left:100%"></span>
-            <span class="talk-thumb" id="talk-thumb"></span>
+        <div class="talk-body-inner talk-setup">
+          <div class="talk-preview">
+            <div class="talk-scene talk-hero">
+              <div class="talk-face-wrap talk-face-setup" id="talk-setup-face">${kdBearHtml()}</div>
+              <div class="talk-greeting" aria-live="polite" aria-atomic="true">
+                <strong id="talk-greeting-ko" lang="ko"></strong>
+                <span id="talk-greeting-tr"></span>
+              </div>
+            </div>
+            <h2 class="talk-sec" id="talk-topic-h">${t('talk.setup.topic')}</h2>
+            <div class="talk-topics" role="radiogroup" aria-labelledby="talk-topic-h">
+              ${_TALK_UI_TOPICS.map(id => `<button type="button" role="radio" class="talk-topic" data-talk="topic" data-topic="${id}"><span class="talk-topic-e" aria-hidden="true">${_TALK_UI_EMOJI[id]}</span><span class="talk-topic-t">${t('talk.topic.' + id)}</span><i class="fa-solid fa-circle-check" aria-hidden="true"></i></button>`).join('')}
+            </div>
           </div>
-          <div class="talk-ends">${_TALK_UI_MOODS.map(m => `<button type="button" class="talk-end-lbl" data-talk="mood" data-mood="${m}">${t('talk.mood.' + m + '.lbl')}</button>`).join('')}</div>
-          <p class="talk-desc" id="talk-mood-desc"></p>
-          <button type="button" class="talk-row" id="talk-casual" role="switch" aria-checked="false" data-talk="casual">
-            <span class="talk-row-tx"><span class="talk-row-t">${t('talk.setup.casual')}</span><span class="talk-row-s">${t('talk.setup.casualSub')}</span></span>
-            <span class="switch" aria-hidden="true"></span>
-          </button>
-          <button type="button" class="talk-row" id="talk-slow" role="switch" aria-checked="false" data-talk="slow">
-            <span class="talk-row-tx"><span class="talk-row-t">${t('talk.setup.slow')}</span><span class="talk-row-s">${t('talk.setup.slowSub')}</span></span>
-            <span class="switch" aria-hidden="true"></span>
-          </button>
-          <div class="talk-sec" id="talk-topic-h">${t('talk.setup.topic')}</div>
-          <div class="talk-topics" role="radiogroup" aria-labelledby="talk-topic-h">
-            ${_TALK_UI_TOPICS.map(id => `<button type="button" role="radio" class="talk-topic" data-talk="topic" data-topic="${id}"><span class="talk-topic-e" aria-hidden="true">${_TALK_UI_EMOJI[id]}</span><span class="talk-topic-t">${t('talk.topic.' + id)}</span></button>`).join('')}
+          <div class="talk-options">
+            <div class="talk-personality">
+              <h2 class="talk-q" id="talk-mood-q">${t('talk.setup.q')}</h2>
+              <div class="talk-mood-name" id="talk-mood-name" hidden></div>
+              <div class="talk-slider" id="talk-mood-slider" role="slider" tabindex="0" aria-labelledby="talk-mood-q" aria-describedby="talk-mood-desc" aria-valuemin="0" aria-valuemax="2" aria-valuenow="1" aria-valuetext="">
+                <div class="talk-track"></div>
+                <span class="talk-stop" style="left:0%"></span><span class="talk-stop" style="left:50%"></span><span class="talk-stop" style="left:100%"></span>
+                <span class="talk-thumb" id="talk-thumb"></span>
+              </div>
+              <div class="talk-ends">${_TALK_UI_MOODS.map(m => `<button type="button" class="talk-end-lbl" data-talk="mood" data-mood="${m}">${t('talk.mood.' + m + '.lbl')}</button>`).join('')}</div>
+              <p class="talk-desc" id="talk-mood-desc"></p>
+            </div>
+            <button type="button" class="talk-row" id="talk-casual" role="switch" aria-checked="false" data-talk="casual">
+              <span class="talk-row-tx"><span class="talk-row-t">${t('talk.setup.casual')}</span><span class="talk-row-s">${t('talk.setup.casualSub')}</span></span>
+              <span class="switch" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="talk-row" id="talk-slow" role="switch" aria-checked="false" data-talk="slow">
+              <span class="talk-row-tx"><span class="talk-row-t">${t('talk.setup.slow')}</span><span class="talk-row-s">${t('talk.setup.slowSub')}</span></span>
+              <span class="switch" aria-hidden="true"></span>
+            </button>
+            <h2 class="talk-sec">${t('talk.setup.mic')}</h2>
+            ${micBlock}
+            <button type="button" class="talk-row" id="talk-cc-row" role="switch" aria-checked="true" data-talk="cc">
+              <span class="talk-row-tx"><span class="talk-row-t"><i class="fa-solid fa-closed-captioning talk-row-ico" aria-hidden="true"></i> ${t('talk.setup.cc')}</span></span>
+              <span class="switch" aria-hidden="true"></span>
+            </button>
+            <div class="talk-sound" id="talk-sound" hidden></div>
           </div>
-          <div class="talk-sec">${t('talk.setup.mic')}</div>
-          ${micBlock}
-          <button type="button" class="talk-row" id="talk-cc-row" role="switch" aria-checked="true" data-talk="cc">
-            <span class="talk-row-tx"><span class="talk-row-t"><i class="fa-solid fa-closed-captioning talk-row-ico" aria-hidden="true"></i> ${t('talk.setup.cc')}</span></span>
-            <span class="switch" aria-hidden="true"></span>
-          </button>
-          <div class="talk-sound" id="talk-sound" hidden></div>
         </div>
       </div>
       <div class="talk-foot">
@@ -33272,12 +33364,22 @@
     const $ = (id) => document.getElementById(id);
     const i = _TALK_UI_MOODS.indexOf(c.mood);
     kdFaceSet($('talk-setup-face'), { mood: c.mood });
+    const greeting = _talkOpener(c);
+    const ko = $('talk-greeting-ko'), tr = $('talk-greeting-tr');
+    if (ko && tr && greeting && (ko.textContent !== greeting.ko || tr.textContent !== greeting.ru)) {
+      ko.textContent = greeting.ko;
+      tr.textContent = greeting.ru;
+    }
     const name = $('talk-mood-name'); if (name) name.textContent = t('talk.mood.' + c.mood);
     const desc = $('talk-mood-desc'); if (desc) desc.textContent = t('talk.mood.' + c.mood + '.desc');
     const slider = $('talk-mood-slider');
     if (slider) { slider.setAttribute('aria-valuenow', String(i)); slider.setAttribute('aria-valuetext', t('talk.mood.' + c.mood + '.lbl')); }
     const thumb = $('talk-thumb'); if (thumb) thumb.style.left = (i * 50) + '%';
-    document.querySelectorAll('#talk-shell .talk-end-lbl').forEach(b => b.classList.toggle('on', b.dataset.mood === c.mood));
+    document.querySelectorAll('#talk-shell .talk-end-lbl').forEach(b => {
+      const selected = b.dataset.mood === c.mood;
+      b.classList.toggle('on', selected);
+      b.setAttribute('aria-pressed', String(selected));
+    });
     const slw = $('talk-slow');
     if (slw) { slw.setAttribute('aria-checked', String(!!c.slow)); slw.querySelector('.switch').classList.toggle('on', !!c.slow); }
     const cas = $('talk-casual');
@@ -33496,9 +33598,8 @@
     if (!c || !document.getElementById('talk-shell')) return;
     if (c.phase !== 'setup' && c.phase !== 'ended') return;   // звонок уже идёт: второй тап «📞» — ничего
     if (!_talkSetupCanCall()) return;
-    const byMood = (TALK_OPENERS[c.topic] || {})[c.mood] || {};
-    const opener = byMood[c.casual ? 'ban' : 'jon'];
-    if (!opener || !opener.ko) return;
+    const line = _talkOpener(c);
+    if (!line) return;
     const u = c.usage;
     const textMode = !!c.textMode || getSettings().sound === false || !_talkTtsAvailable();
     Object.assign(c, {
@@ -33523,10 +33624,9 @@
     _talkAudioSession('play-and-record');
     try { talkHistoryPush(); } catch (_) {}      // системная «назад» во время звонка = «Завершить звонок?»
     // Первая реплика — заготовка (без ИИ): звучит сразу, первый запрос к ИИ — после ответа ученицы
-    const line = { ko: opener.ko, tr: skLoc(opener, 'tr'), ru: (opener.ru && (opener.ru[APP_LANG] || opener.ru.ru)) || '' };
-    c.history.push({ role: 'assistant', ko: opener.ko });
+    c.history.push({ role: 'assistant', ko: line.ko });
     _talkAddKomdori(line);
-    _talkSay(opener.ko, { after: 'turn' });
+    _talkSay(line.ko, { after: 'turn' });
   }
   // ── Комдори говорит ──
   function _talkSay(ko, opt) {
@@ -33946,7 +34046,7 @@
         </div>
       </header>
       <div class="talk-stage">
-        <div class="talk-face-wrap talk-face-call" id="talk-call-face">${kdBearHtml()}</div>
+        <div class="talk-face-wrap talk-face-call talk-scene" id="talk-call-face">${kdBearHtml()}</div>
         <div class="talk-status" id="talk-status" role="status"><span class="talk-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="talk-status-tx"></span></div>
       </div>
       <div class="talk-log" id="talk-log" aria-live="polite" aria-relevant="additions"></div>
@@ -34476,7 +34576,7 @@
       </header>
       <div class="talk-body">
         <div class="talk-body-inner talk-sum" id="talk-sum" role="region" aria-labelledby="talk-sum-t">
-          <div class="talk-face-wrap talk-face-sum" id="talk-sum-face">${kdBearHtml()}</div>
+          <div class="talk-face-wrap talk-face-sum talk-scene" id="talk-sum-face">${kdBearHtml()}</div>
           <h2 class="talk-sum-t" id="talk-sum-t" tabindex="-1" aria-live="polite">${t(none ? 'talk.sum.titleNone' : 'talk.sum.title')}</h2>
           <p class="talk-sum-s">${t(none ? 'talk.sum.subNone' : (_TALK_SUM_SUB[reason] || 'talk.sum.sub'))}</p>
           <div class="talk-sum-chips" id="talk-sum-chips"></div>
@@ -38269,6 +38369,8 @@
         setTimeout(() => { try { maybeShowMonthlyReport(); } catch (e) { console.warn('[monthly]', e); } }, 900);
       }
     }
+    // Pro AI за серию 7+: открылся / пропал (идемпотентно, на каждый вход и разворот вкладки)
+    setTimeout(() => { try { checkStreakProaiGift(); } catch (_) {} }, 2500);
   }
   function computeConsecutiveStreak(dates, frozenDates) {
     const merged = (frozenDates && frozenDates.length) ? [...(dates || []), ...frozenDates] : dates;

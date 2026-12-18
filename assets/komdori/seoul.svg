@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 340">
+  <defs>
+    <linearGradient id="hills" x2="0" y2="1">
+      <stop stop-color="#a7a4cf"/>
+      <stop offset="1" stop-color="#e3bdce"/>
+    </linearGradient>
+    <pattern id="windows" width="9" height="10" patternUnits="userSpaceOnUse">
+      <path fill="#fff1cc" d="M1 2h4v3H1z"/>
+    </pattern>
+    <path id="city" d="M0 314v-68h19v-22h19v38h12v-17h17v-11h6v-7h8v7h6v27h12v-14h32v22h23v-39h22v-9h9v45h15v-10h41v22h46v-34h15v-16h21v26h9v-45h27v39h8v-15h24v29h24v-15h22v-14h19v36h40v-24h18v10h18v-39h11v-6h11v6h6v28h18v-20h25v86z"/>
+  </defs>
+  <circle cx="92" cy="132" r="52" fill="#ffefc6"/>
+  <g fill="#fff9f3" opacity=".84">
+    <path d="M-16 139q9-18 35-15c10-26 45-24 52 0q28-3 40 15Z"/>
+    <path d="M366 122q10-11 30-9c6-17 31-23 42 0q21-2 28 9Z"/>
+    <path d="M532 156q7-9 18-10c9-17 25-17 36-7q10-21 28-16v33Z"/>
+  </g>
+  <path fill="#c7b4da" d="M0 172q42 35 77 34c44-7 63-42 105-30s71 55 122 46c62-16 67-54 122-42s78 54 174-12v143H0Z"/>
+  <path fill="url(#hills)" d="M0 188c66-3 62 46 164 25s122 41 201 5c49-14 80-35 123-25s78 46 112 13v96H0Z"/>
+  <g fill="#82799e">
+    <path d="M482 209l5-78h6l5 78zm-3-90h22v13h-22zm3-6h16v4h-16zm4-20h8v18h-8zm2-25h4v28h-4z"/>
+    <path d="M490 53v16m-13 50h26m-24 8h22m-20 7h18m-13-35h8" fill="none" stroke="#82799e" stroke-width="2"/>
+    <circle cx="490" cy="52" r="3" fill="#ff8295"/>
+    <path fill="#fff1cc" d="M479 121h22v3h-22z"/>
+    <path d="M365 251q48-14 81-42t88-1q43 22 66 16v60H365Z"/>
+  </g>
+  <use href="#city" fill="#a599bf"/>
+  <use href="#city" fill="url(#windows)" opacity=".55"/>
+  <path fill="#8a82ae" d="M0 250l33 23 13-7 35 7 24-14 32 30 99-15 50 8 59-11 25 6 41-18 24 6 40-13 28 5 62-19 35 26v51H0z"/>
+  <path fill="#efadc5" d="M0 249q32-30 55 7 29-14 47 21l391 12q13-23 43-21 14-22 37-14 9-29 27-25v111H0Z"/>
+  <path fill="#ffe2d6" d="M0 299Q207 249 600 296V340H0Z"/>
+  <path fill="#fff3e1" d="M0 324Q368 260 600 310V340H0Z"/>
+  <path fill="#fa9fbb" d="M108 84q-1-15 14-13-2 11-14 13m423-2q13 1 14 13-15 0-14-13M34 167q14-2 16 9-13 1-16-9m405 136q7-13 20-9-10 13-20 9m-315 10q12-1 16 8-14 3-16-8m405-122q-1-12 13-15-2 14-13 15"/>
+</svg>
