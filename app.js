@@ -5128,7 +5128,7 @@
   // Версия сборки: держать ВРУЧНУЮ синхронной с ?v= в index.html при каждом деплое
   // (те же 3 места — stylesheet/preload/script). Используется тихим автообновлением
   // ниже — сама загрузка кода по-прежнему идёт через ?v=.
-  const APP_VERSION = '20261217a';
+  const APP_VERSION = '20261218a';
   // Версия отдельного файла = отпечаток его содержимого из index.html (window.KM_V, ставит
   // docs/perf/version.js). Файл не менялся — адрес тот же, браузер берёт его из кэша, а не
   // перекачивает после каждого обновления сайта. Нет отпечатка — версия сайта, как раньше.
@@ -9083,7 +9083,33 @@
     if (m.from !== myUid()) { toast(t('ui.124')); return; }
     const chatId = _chatCurrentId; if (!chatId || typeof _db === 'undefined') return;
     if (!confirm(t('ui.125'))) return;
-    try { await _db.ref(`chats/${chatId}/messages/${mid}`).remove(); } catch (_) { toast(t('ui.126')); }
+    try { await _db.ref(`chats/${chatId}/messages/${mid}`).remove(); } catch (_) { toast(t('ui.126')); return; }
+    // Удалили последнее сообщение — превью в списке чатов (meta.lastMessage) иначе
+    // навсегда показывало бы удалённый текст: у собеседника в списке «есть», а в чате нет.
+    const rest = Object.entries(_lastChatMsgs).filter(([k]) => k !== mid).map(([, v]) => v);
+    if (!rest.some(v => (v.at || 0) > (m.at || 0))) _syncChatPreview(chatId, _chatOtherUid, true);
+  }
+
+  // Превью чата = последнее сообщение, которое реально есть в переписке.
+  // Чинит «висящее» превью удалённого сообщения (meta новее самого свежего сообщения):
+  // в кэше списка сразу, в базе — запись meta (участнице чата она разрешена).
+  function _syncChatPreview(chatId, key, force) {
+    if (!chatId || typeof _db === 'undefined') return;
+    const msgs = Object.values(_lastChatMsgs || {}).filter(v => v && v.type !== 'system').sort((a, b) => (a.at || 0) - (b.at || 0));
+    const last = msgs[msgs.length - 1] || null;
+    const cached = (key && _chatMetaCache[key]) || {};
+    const lastAt = last ? (last.at || 0) : 0;
+    if (!force && !(lastAt > 0 && (cached.lastAt || 0) > lastAt && (cached.lastMessage || ''))) return;
+    const fresh = {
+      lastMessage: last ? String(last.text || '').slice(0, 140) : '',
+      lastAt: last ? lastAt : (cached.lastAt || 0),
+      lastFrom: last ? (last.from || '') : '',
+      lastFromName: last ? (last.fromName || '') : ''
+    };
+    if (key) _chatMetaCache[key] = Object.assign({}, cached, fresh);
+    const upd = {};
+    Object.keys(fresh).forEach(f => { upd[`chats/${chatId}/meta/${f}`] = fresh[f]; });
+    _db.ref().update(upd).catch(() => {});
   }
 
   function detachChatListener() {
@@ -9129,8 +9155,12 @@
     mref.on('child_removed', onRemove);
     // Конец первичной пачки: value приходит после всех child_added, но ЕГО
     // полезная нагрузка уже в кэше клиента — лишнего трафика не создаёт.
-    const firstDone = () => { initialDone = true; repaint(); markReadSoon(); };
-    mref.once('value').then(firstDone).catch(firstDone);
+    // ok=false — чтение не удалось: превью тогда НЕ трогаем (пустое окно ≠ пустой чат)
+    const firstDone = (ok) => {
+      initialDone = true; repaint(); markReadSoon();
+      if (ok === true && _chatCurrentId === chatId && Object.keys(_lastChatMsgs).length) { try { _syncChatPreview(chatId, _chatOtherUid, false); } catch (_) {} }
+    };
+    mref.once('value').then(() => firstDone(true)).catch(() => firstDone(false));
 
     // Отметки прочтения. В личке нужна РОВНО одна цифра — указатель собеседника,
     // а не вся карта. В общем чате карта read весит 22,7 КБ и меняется каждый раз,
