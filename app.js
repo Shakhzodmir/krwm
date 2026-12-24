@@ -2689,7 +2689,7 @@
     const xp = 20;
     const wasComplete = isModuleComplete(_activeModule);
     const hcBefore = hardcoreEligible(); // ФАЗА D1: анонс разблокировки хардкора — засечь ДО завершения урока
-    completeCurrentLesson();
+    completeCurrentLesson(lesson && lesson.id);
     addXp(xp);
     try { kmPushNudgeSoon(); } catch (_) {}   // после первого успеха — предложить напоминания
     renderModuleSwitcher();   // вдруг открылся следующий модуль — обновим вкладки
@@ -3563,7 +3563,7 @@
   }
 
   // ── Per-user data sync (full mirror to Firebase) ──
-  const USTORE_SYNC_KEYS = ['stats', 'avatar', 'unlocks', 'lessonProgress', 'lessonProgress_m2', 'lessonProgress_m3', 'lessonProgress_m4', 'lessonProgress_m5', 'lessonProgress_m6', 'lessonProgress_m7', 'lessonProgress_m8', 'bestScores', 'cover', 'bio', 'wrongsTopik', 'topikTypeAcc', 'myWords'];
+  const USTORE_SYNC_KEYS = ['stats', 'avatar', 'unlocks', 'lessonProgress', 'lessonProgress_m2', 'lessonProgress_m3', 'lessonProgress_m4', 'lessonProgress_m5', 'lessonProgress_m6', 'lessonProgress_m7', 'lessonProgress_m8', 'bestScores', 'cover', 'bio', 'wrongsTopik', 'topikTypeAcc', 'myWords', 'placement'];
   let _skipCloudPush = false;
   const _userFieldDebounce = {};
   const _userFieldPending = {};
@@ -3980,17 +3980,7 @@
               _skipCloudPush = true;
             }
           } else if (k === 'lessonProgress' || k.startsWith('lessonProgress_m')) {
-            // Merge = union пройденных уроков. Без этого стале-снапшот из облака мог
-            // «забыть» урок, только что пройденный локально (до истечения debounce).
-            const before = UStore.get(k, null) || {};
-            const beforeCompleted = Array.isArray(before.completed) ? before.completed : [];
-            const cloudCompleted = Array.isArray(value.completed) ? value.completed : [];
-            const mergedCompleted = [...new Set([...beforeCompleted, ...cloudCompleted])];
-            let merged = { ...value, completed: mergedCompleted };
-            // Не откатывать «текущий урок» назад на уже пройденный локально.
-            if (before.current && !mergedCompleted.includes(before.current) && merged.current !== before.current) {
-              merged.current = before.current;
-            }
+            const merged = mergeLessonProgress(k, UStore.get(k, null), value);
             value = merged;
             UStore.set(k, value);
             if (JSON.stringify(merged) !== JSON.stringify(val)) {
@@ -4026,8 +4016,25 @@
               pushUserField('myWords', merged);
               _skipCloudPush = true;
             }
+          } else if (k === 'placement') {
+            // Точка старта по тесту только растёт: остаётся та, что дальше
+            const local = UStore.get('placement', null);
+            const keepLocal = _placeHigher(_placePos(local), _placePos(value));
+            if (!keepLocal) UStore.set('placement', value);
+            // Новое устройство: модуль ещё не выбран → сразу тот, с которого ученица начала
+            const pos = _placePos(UStore.get('placement'));
+            if (pos && !UStore.get('activeModule')) _activeModule = pos.mod;
+            if (keepLocal) {
+              _skipCloudPush = false;
+              pushUserField('placement', local);
+              _skipCloudPush = true;
+            }
           } else { UStore.set(k, value); }
-          if (k === 'avatar') {
+          if (k === 'placement') {
+            renderModuleSwitcher();
+            renderLessonPath();
+            renderHeroLesson();
+          } else if (k === 'avatar') {
             applyAvatar(value);
           } else if (k === 'unlocks') {
             syncAchievementsStrip();
@@ -4323,8 +4330,8 @@
     if (!f || !nameInp || !lvlInp) return;
     const p = Store.get('onboardProfile') || {};
     if (!nameInp.value && p.name) nameInp.value = String(p.name).slice(0, 24);
-    // уровни знакомства (zero/hangul/basic) — все про начальный этап → 초급
-    if (!lvlInp.value && p.level) { const b = document.querySelector('#rg-level-row .lvl-chip[data-level="beginner"]'); if (b) pickRegLevel(b); }
+    // Точка старта из знакомства → уровень аккаунта: Модули 1–2 — 초급, Модуль 3 и выше — 중급
+    if (!lvlInp.value && p.level) { const b = document.querySelector(`#rg-level-row .lvl-chip[data-level="${placeStudyLevel(p.start)}"]`); if (b) pickRegLevel(b); }
     const editing = f.dataset.editKnown === '1';
     const hasName = !editing && !!nameInp.value.trim() && !!p.name;
     const hasLvl = !editing && !!lvlInp.value && !!p.level;
@@ -5200,7 +5207,7 @@
   // Версия сборки: держать ВРУЧНУЮ синхронной с ?v= в index.html при каждом деплое
   // (те же 3 места — stylesheet/preload/script). Используется тихим автообновлением
   // ниже — сама загрузка кода по-прежнему идёт через ?v=.
-  const APP_VERSION = '20261218b';
+  const APP_VERSION = '20261224a';
   // Версия отдельного файла = отпечаток его содержимого из index.html (window.KM_V, ставит
   // docs/perf/version.js). Файл не менялся — адрес тот же, браузер берёт его из кэша, а не
   // перекачивает после каждого обновления сайта. Нет отпечатка — версия сайта, как раньше.
@@ -13009,7 +13016,7 @@
     if (!stats.seasonalVisited || typeof stats.seasonalVisited !== 'object') stats.seasonalVisited = {};
     if (!Array.isArray(stats.writingSubmits)) stats.writingSubmits = [];
     if (migrateFcPlays(stats)) UStore.set('stats', stats);
-    _activeModule = UStore.get('activeModule') || 'm1';
+    _activeModule = UStore.get('activeModule') || (_placePos(UStore.get('placement')) || {}).mod || 'm1';
     if (!LESSON_MODULES[_activeModule]) _activeModule = 'm1';
     // Если сохранённый модуль ещё не открыт (прогресс сброшен/не пройден) — откатываемся на m1
     if (!isModuleUnlocked(_activeModule) && !isAdmin()) _activeModule = 'm1';
@@ -15030,7 +15037,7 @@
     const all = getAllLessons();
     if (isAdmin()) return all; // админу открыт весь словарь
     const p = getLessonProgress();
-    return all.filter(l => p.completed.includes(l.id) || l.id === p.current);
+    return all.filter(l => p.completed.includes(l.id) || l.id === p.current || isLessonSkipped(_activeModule, l.id));
   }
   // ── Пул слов для игр: уроки по уровню + самоизучение + сохранённые слова (вкл. фразы) ──
   // Уровень ученицы → ранг сложности; модуль → ранг (m1–m2 초급, m3–m5 중급, m6/m7 고급, m8 топик).
@@ -15043,7 +15050,8 @@
   function _moduleUnlockedIds(mid) {
     const pr = UStore.get(_moduleProgressKey(mid)) || {};
     const done = Array.isArray(pr.completed) ? pr.completed : [];
-    return new Set([...done, pr.current].filter(Boolean));
+    const skipped = ((LESSON_MODULES[mid] || {}).lessons || []).map(l => l.id).filter(id => isLessonSkipped(mid, id));
+    return new Set([...done, ...skipped, pr.current].filter(Boolean));
   }
   // ── Классификаторы слов для игр (какой контент годится для какой механики) ──
   function _koLen(ko) { return [...String(ko || '')].length; }                            // символы (вкл. пробелы/знаки)
@@ -28466,12 +28474,74 @@
     if (!mod || !mod.lessons || !mod.lessons.length) return false;
     const pr = UStore.get(_moduleProgressKey(id)) || {};
     const done = Array.isArray(pr.completed) ? pr.completed : [];
-    return mod.lessons.every(l => done.includes(l.id));
+    // Уроки, пропущенные по тесту ВНУТРИ модуля старта, завершить модуль не мешают;
+    // целиком пропущенный модуль пройденным не считается (награды — только за пройденное)
+    const pl = _placePos(UStore.get('placement'));
+    return mod.lessons.every((l, i) => done.includes(l.id) || (!!pl && pl.mod === id && i < pl.li));
+  }
+  // ── Точка старта по тесту уровня ──
+  // Уроки ДО точки старта ученица «перепрыгнула»: они открыты для захода, но НЕ пройдены —
+  // не дают XP, ачивок и «уроков» в статистике (иначе итог теста раздувал бы прогресс).
+  // UStore 'placement' = { mod, lesson, at }: только растёт, прогресс уроков не трогает.
+  const PLACE_STARTS = {
+    zero:   { mod: 'm1', lesson: null },
+    hangul: { mod: 'm1', lesson: 'l3-greetings' },   // алфавит (уроки 1–2) уже знаком
+    m2:     { mod: 'm2', lesson: null },
+    m3:     { mod: 'm3', lesson: null },
+    m4:     { mod: 'm4', lesson: null }
+  };
+  // { mod, lesson } → { mod, mi, li }: порядковые номера модуля и урока; null — такой точки нет
+  function _placePos(p) {
+    if (!p || !LESSON_MODULES[p.mod]) return null;
+    const li = p.lesson ? LESSON_MODULES[p.mod].lessons.findIndex(l => l.id === p.lesson) : 0;
+    return { mod: p.mod, mi: Object.keys(LESSON_MODULES).indexOf(p.mod), li: Math.max(0, li) };
+  }
+  function _placeHigher(a, b) { return !!a && (!b || a.mi > b.mi || (a.mi === b.mi && a.li > b.li)); }
+  function isLessonSkipped(mid, lid) {
+    const p = _placePos(UStore.get('placement'));
+    if (!p || !LESSON_MODULES[mid]) return false;
+    const mi = Object.keys(LESSON_MODULES).indexOf(mid);
+    if (mi !== p.mi) return mi < p.mi;
+    const li = LESSON_MODULES[mid].lessons.findIndex(l => l.id === lid);
+    return li >= 0 && li < p.li;
+  }
+  // Какой урок откроется при таком итоге теста. Кто уже занимается, назад не возвращается:
+  // если свой текущий урок дальше точки старта — остаётся он.
+  function placementTarget(key) {
+    const order = Object.keys(LESSON_MODULES), s = _placePos(PLACE_STARTS[key] || PLACE_STARTS.zero);
+    const started = totalLessonsCompleted() > 0;
+    let mid = s.mod, li = s.li;
+    if (started && s.mi < order.indexOf(_activeModule)) { mid = _activeModule; li = 0; }
+    const ls = LESSON_MODULES[mid].lessons, pr = UStore.get(_moduleProgressKey(mid)) || {};
+    const done = Array.isArray(pr.completed) ? pr.completed : [], ci = ls.findIndex(l => l.id === pr.current);
+    if (started && ci >= 0 && (ci >= li || done.includes(ls[li].id))) return { mid, lesson: ls[ci], started };
+    const lesson = done.includes(ls[li].id) ? (ls.find(l => !done.includes(l.id)) || ls[li]) : ls[li];
+    return { mid, lesson, started };
+  }
+  // Применить итог теста: открыть уроки до точки старта и поставить текущий урок.
+  // fromZero — «начать с самого первого урока»: доступ по тесту остаётся, а учёба идёт с начала.
+  function applyPlacement(key, fromZero) {
+    if (isAdmin()) return;   // у Мади и так открыто всё
+    const pos = _placePos(PLACE_STARTS[key]);
+    if (!pos) return;
+    if ((pos.mi || pos.li) && _placeHigher(pos, _placePos(UStore.get('placement'))))
+      UStore.set('placement', { mod: pos.mod, lesson: LESSON_MODULES[pos.mod].lessons[pos.li].id, at: Date.now() });
+    const tgt = placementTarget(fromZero ? 'zero' : key);
+    _activeModule = tgt.mid;
+    UStore.set('activeModule', tgt.mid);
+    const p = getLessonProgress();
+    if (p.current !== tgt.lesson.id && !p.completed.includes(tgt.lesson.id)) { p.current = tgt.lesson.id; setLessonProgress(p); }
+    renderModuleSwitcher();
+    renderLessonPath();
+    renderHeroLesson();
+    try { renderHomeworkList(); } catch (_) {}
   }
   function isModuleUnlocked(id) {
     const order = Object.keys(LESSON_MODULES);
     const i = order.indexOf(id);
     if (i <= 0) return true;                 // Модуль 1 открыт всегда
+    const pl = _placePos(UStore.get('placement'));
+    if (pl && i <= pl.mi) return true;       // открыт по тесту уровня
     return isModuleComplete(order[i - 1]);   // нужен пройденный предыдущий модуль
   }
   function _prevModuleNum(id) {
@@ -28549,6 +28619,18 @@
   }
   // Прогресс хранится отдельно по модулям: m1 — ключ 'lessonProgress' (обратная
   // совместимость), остальные — 'lessonProgress_<id>'.
+  // Слияние прогресса модуля с облаком: пройденное — объединение (стале-снапшот не «забудет» урок,
+  // только что пройденный локально). Текущий урок — тот, что дальше по списку: по тесту уровня уроки
+  // можно перепрыгнуть, и если каждое устройство держится за свой, они бесконечно перезаписывают друг друга.
+  function mergeLessonProgress(key, local, cloud) {
+    const before = local || {}, arr = x => Array.isArray(x) ? x : [];
+    const completed = [...new Set([...arr(cloud.completed), ...arr(before.completed)])];   // порядок облака: иначе устройства спорят из-за порядка
+    const merged = { ...cloud, completed };
+    const ls = (LESSON_MODULES[key === 'lessonProgress' ? 'm1' : key.slice('lessonProgress_'.length)] || {}).lessons || [];
+    const pos = id => (id && !completed.includes(id)) ? ls.findIndex(l => l.id === id) : -1;
+    if (pos(before.current) > pos(merged.current)) merged.current = before.current;
+    return merged;
+  }
   function lessonProgressKey() { return _activeModule === 'm1' ? 'lessonProgress' : 'lessonProgress_' + _activeModule; }
   function getLessonProgress() {
     const all = getAllLessons();
@@ -28558,10 +28640,19 @@
     // Чистим прогресс от ID удалённых старых уроков
     p.completed = (Array.isArray(p.completed) ? p.completed : []).filter(id => ids.has(id));
     if (!ids.has(p.current)) {
-      const next = all.find(l => !p.completed.includes(l.id));
+      const next = _nextLesson(p.completed);
       p.current = next ? next.id : null;
     }
     return p;
+  }
+  // Следующий урок активного модуля. Учится с начала, хотя тест открыл больше → следующий по порядку;
+  // иначе — первый непройденный после точки старта; в целиком пропущенном модуле — первый непройденный.
+  function _nextLesson(completed, doneId) {
+    const all = getAllLessons(), left = l => !completed.includes(l.id), skip = l => isLessonSkipped(_activeModule, l.id);
+    const at = all.findIndex(l => l.id === doneId);
+    return (at >= 0 && skip(all[at]) && all.find((l, i) => i > at && left(l)))
+      || all.find(l => left(l) && !skip(l))
+      || (all.every(skip) && all.find(left)) || null;
   }
   function setLessonProgress(p) { UStore.set(lessonProgressKey(), p); }
   // Сумма пройденных уроков по всем модулям (для статистики/ачивок)
@@ -35908,7 +35999,7 @@
     zero:   { get label() { return '시작 · ' + t('s5.lvt.zero'); },      moduleId: 'm1', emoji: '🌱' },
     hangul: { get label() { return '한글 · ' + t('games.sec.hangul'); },  moduleId: 'm1', emoji: '🌿' },
     basic:  { get label() { return '초급 · ' + t('s5.lvt.basic'); },      moduleId: 'm3', emoji: '🌸' },
-    topik1: { get label() { return 'TOPIK I · ' + t('s5.lvt.topik1'); }, moduleId: null, emoji: '🌟' }
+    topik1: { get label() { return 'TOPIK I · ' + t('s5.lvt.topik1'); }, moduleId: 'm4', emoji: '🌟' }
   };
   function levelTestResultHtml() {
     const st = _ltState;
@@ -35928,6 +36019,7 @@
     } else {
       const prof = Store.get('onboardProfile') || {};
       prof.level = verdict;
+      prof.start = LEVELTEST_START[verdict] || 'zero';
       Store.set('onboardProfile', prof);
     }
     Store.set('levelTestLastAt', Date.now());
@@ -35947,9 +36039,17 @@
         <div style="font-size:13px; color:var(--soft); margin-top:6px;">${t('leveltest.result.score', { pct: Math.round(pct * 100) })}</div>
         <div class="topik-type-grid" style="margin-top:16px; text-align:left;">${skillRows}</div>
         <button onclick="shareLevelTestCard()" class="btn btn-rose btn-block" style="margin-top:18px;">${t('leveltest.share')}</button>
-        ${meta.moduleId ? `<button onclick="closeLevelTest(); setActiveModule('${meta.moduleId}'); switchScreen('lessons');" class="btn btn-primary btn-block" style="margin-top:8px;">${t('leveltest.startModule')}</button>` : `<button onclick="closeLevelTest(); switchScreen('topik');" class="btn btn-primary btn-block" style="margin-top:8px;">${t('leveltest.goTopik')}</button>`}
+        ${verdict === 'topik1' ? `<button onclick="closeLevelTest(); switchScreen('topik');" class="btn btn-primary btn-block" style="margin-top:8px;">${t('leveltest.goTopik')}</button>` : ''}
+        <button onclick="levelTestStart('${verdict}')" class="btn ${verdict === 'topik1' ? 'btn-ghost' : 'btn-primary'} btn-block" style="margin-top:8px;">${t('leveltest.startModule', { n: placementTarget(LEVELTEST_START[verdict]).mid.slice(1) })}</button>
         <button onclick="closeLevelTest()" class="btn btn-ghost btn-block" style="margin-top:8px;">${t('common.done')}</button>
       </div>`;
+  }
+  // «Начать с модуля N»: открываем модуль по итогу теста (сам по себе он под замком)
+  const LEVELTEST_START = { zero: 'zero', hangul: 'hangul', basic: 'm3', topik1: 'm4' };
+  function levelTestStart(verdict) {
+    closeLevelTest();
+    applyPlacement(LEVELTEST_START[verdict] || 'zero');
+    switchScreen('lessons');
   }
   async function shareLevelTestCard() {
     const res = Store.get('levelTestResult');
@@ -35968,7 +36068,9 @@
   // Раз в 2 недели — проактивно предлагаем тест ТОЛЬКО тем, у кого его ещё не было
   // или прошло достаточно времени; ручной вход (профиль/TOPIK) доступен всегда.
   function shouldSuggestLevelTest() {
-    const last = Store.get('levelTestLastAt', 0);
+    // Короткий тест из знакомства тоже считается: сразу после него второй не советуем
+    const ob = Store.get('onboardProfile') || {};
+    const last = Math.max(Store.get('levelTestLastAt', 0) || 0, (ob.miniTotal && ob.at) || 0);
     return !last || (Date.now() - last) > 14 * 86400000;
   }
   // Вход по ссылке ?test=1 (соцсети Мади) — доступно и гостю, без ожидания загрузки профиля
@@ -36446,13 +36548,18 @@
     const p = getLessonProgress();
     return all.find(l => l.id === p.current) || all[0];
   }
-  function completeCurrentLesson() {
+  // id — урок, который прошли. Обычно это текущий, но по тесту уровня открыты и уроки
+  // до точки старта: заход в них текущий урок не сдвигает.
+  function completeCurrentLesson(id) {
     const p = getLessonProgress();
-    if (p.current && !p.completed.includes(p.current)) p.completed.push(p.current);
-    if (p.stages && p.current) delete p.stages[p.current]; // finished → no resume point
     const all = getAllLessons();
-    const next = all.find(l => !p.completed.includes(l.id));
-    p.current = next ? next.id : null;
+    const doneId = (id && all.some(l => l.id === id)) ? id : p.current;
+    if (doneId && !p.completed.includes(doneId)) p.completed.push(doneId);
+    if (p.stages && doneId) delete p.stages[doneId]; // finished → no resume point
+    if (!p.current || p.completed.includes(p.current)) {
+      const next = _nextLesson(p.completed, doneId);
+      p.current = next ? next.id : null;
+    }
     setLessonProgress(p);
     stats.lessons = totalLessonsCompleted();
     _bumpMonthly('lessons', 1);
@@ -36501,12 +36608,13 @@
     const tiles = all.map((l, i) => {
       const completed = p.completed.includes(l.id);
       const current   = p.current === l.id;
-      const status    = completed ? 'done' : current ? 'current' : admin ? 'open' : 'locked';
+      const open      = admin || isLessonSkipped(_activeModule, l.id);   // открыт по тесту уровня
+      const status    = completed ? 'done' : current ? 'current' : open ? 'open' : 'locked';
 
       let body;
       if (completed) {
         body = `<div class="tile-main"><i class="fa-solid fa-check" aria-hidden="true"></i></div>`;
-      } else if (current || admin) {
+      } else if (current || open) {
         const ko = (l.ko || '').trim().replace(/[?!.,]+$/, '');
         const koLen = [...ko].length;
         let koHtml, koSize;
@@ -36539,7 +36647,7 @@
         body = `<div class="tile-main"><i class="fa-solid fa-lock" style="font-size:20px;" aria-hidden="true"></i></div>`;
       }
 
-      const interactive = completed || current || admin;
+      const interactive = completed || current || open;
       const onclick   = interactive ? `onclick="openLessonPreview('${l.id}')"` : '';
       const cursor    = interactive ? 'pointer' : 'default';
       const titleColor = current || completed ? 'var(--berry)' : 'var(--soft)';
@@ -36554,7 +36662,7 @@
       const tag = interactive ? 'button' : 'div';
       const typeAttr = interactive ? 'type="button"' : '';
       const safeTitle = String(lessonTitle(l) || '').replace(/"/g, '&quot;');
-      const ariaStatus = completed ? t('a11y.lessonDone') : current ? t('a11y.lessonCurrent') : admin ? t('a11y.lessonOpen') : t('a11y.lessonLocked');
+      const ariaStatus = completed ? t('a11y.lessonDone') : current ? t('a11y.lessonCurrent') : open ? t('a11y.lessonOpen') : t('a11y.lessonLocked');
       const aria = `aria-label="${t('lesson.lesson')} ${l.num} — ${safeTitle} (${ariaStatus})"`;
       return `<${tag} ${typeAttr} ${onclick} ${aria} style="position:absolute; left:${pos[i].x - 46}px; top:${pos[i].y}px; cursor:${cursor}; text-align:center; width:92px; background:none; border:none; padding:0; color:inherit; font-family:inherit; ${!interactive ? 'opacity:.75;' : ''}">
         ${bearHtml}
@@ -36613,8 +36721,9 @@
     const current   = p.current === lessonId;
     // Админу открыты все уроки — сразу запускаем урок целиком
     if (isAdmin()) { startLessonFlow(lessonId); return; }
-    if (!completed && !current) { toast(t('ui.217')); return; }
-    if (current) { startLessonFlow(lessonId); return; }
+    const open      = !completed && isLessonSkipped(_activeModule, lessonId);
+    if (!completed && !current && !open) { toast(t('ui.217')); return; }
+    if (current || open) { startLessonFlow(lessonId); return; }
     // Show review modal for completed
     const m = document.createElement('div');
     m.className = 'modal-bg modal-center';
@@ -42395,8 +42504,10 @@
       const cloudName = await _cloudProfileName(key);
       const isNew = !cloudName && !!(cred.additionalUserInfo && cred.additionalUserInfo.isNewUser);
       const name = cloudName || ((fbUser.displayName || '').trim()) || email.split('@')[0];
-      if (isNew && wasGuest) migrateGuestProgress({ name, email }); // прогресс гостя → в новый аккаунт
-      setActiveUser({ name, email, uid: fbUser.uid });
+      if (isNew && (wasGuest || !local)) migrateGuestProgress({ name, email }); // прогресс гостя (и новичка сразу после знакомства) → в новый аккаунт
+      // Уровень новичка — из знакомства, как в обычной регистрации
+      const obStart = isNew ? (Store.get('onboardProfile') || {}).start : '';
+      setActiveUser({ name, email, uid: fbUser.uid, ...(obStart ? { level: placeStudyLevel(obStart) } : {}) });
       // Имя в тосте экранируем: оно из базы, открытой на запись, а toast — innerHTML
       if (isNew) {
         toast(t('ui.477', { name: escHtml(name) }), 'var(--sage)');
@@ -48208,12 +48319,8 @@
     ['topik', '📜', 'Сдать экзамен TOPIK'],
     ['love', '💖', 'Просто нравится язык']
   ];
-  const OB_LEVELS = [
-    ['zero', '🌱', 'Совсем с нуля', 'Начнём с алфавита — это быстро'],
-    ['hangul', '🌸', 'Знаю хангыль', 'Читаю по слогам, учу слова'],
-    ['basic', '🌳', 'Читаю и немного говорю', 'База есть, хочу дальше'],
-    ['unknown', '🤔', 'Не знаю свой уровень', 'Пройти мини-тест из 10 вопросов']
-  ];
+  // Первые два — основной путь (с нуля или короткий тест), остальные — выбор без теста
+  const OB_LEVELS = [['zero', '🌱'], ['unknown', '🧭'], ['hangul', '🌸'], ['basic', '🌳']];
   let _obStep = 0, _obGoals = [], _obLevel = '', _obQuiz = null, _obGender = '', _obName = '', _obIntent = '', _obThemeScroll = false;
   function maybeStartOnboarding() {
     if (Store.get('onboardDone')) return;
@@ -48238,14 +48345,23 @@
     paintOnboard();
   }
   function obSkip() { finishOnboarding(false); }
-  // next: true → регистрация · 'lesson' → сразу в текущий урок · 'lessons' → экран уроков · false → просто закрыть
-  function finishOnboarding(next) {
+  // next: true → регистрация · 'lesson' → сразу в текущий урок · false → просто закрыть
+  // fromZero: по тесту можно дальше, но ученица хочет с самого первого урока
+  function finishOnboarding(next, fromZero) {
     Store.set('onboardDone', 1);
     Store.set('obRegSeen', 1);
     Store.set('onboardProfile', {
-      name: _obName, goals: _obGoals, level: obEffectiveLevel(), picked: _obLevel, gender: _obGender,
-      miniScore: _obQuiz ? _obQuiz.score : null, miniTotal: _obQuiz ? _obQuiz.qs.length : null, at: Date.now()
+      name: _obName, goals: _obGoals, level: obEffectiveLevel(), start: obStartKey(), picked: _obLevel, gender: _obGender,
+      miniScore: _obQuiz ? _obQuiz.log.filter(x => x.ok).length : null, miniTotal: _obQuiz ? _obQuiz.log.length : null, at: Date.now()
     });
+    // Точку старта ставим, только если дошли до итога («Пропустить» на полпути ничего не меняет)
+    if (_obStep === 7) {
+      try {
+        applyPlacement(obStartKey(), !!fromZero);
+        const u = Store.get('user');
+        if (u && !u.guest && !u.isAdmin && !u.level && _obQuiz) setMyLevel(placeStudyLevel(obStartKey()));
+      } catch (e) { console.warn('placement', e); }
+    }
     // Пол из знакомства → в настройки (обращения по роду), чтобы карточка настроек
     // НЕ переспрашивала уже указанный пол. 'x' (не говорить) не мапим.
     if (_obGender === 'm' || _obGender === 'f') {
@@ -48262,8 +48378,6 @@
       const cur = getCurrentLesson();
       if (cur) { try { startLessonFlow(cur.id); } catch (_) { switchScreen('lessons'); } }
       else switchScreen('lessons');
-    } else if (next === 'lessons') {
-      switchScreen('lessons');
     } else if (next === true && !Store.get('user')) {
       switchScreen('profile');
       try {
@@ -48370,7 +48484,7 @@
         <div class="ob-body" style="justify-content:flex-start; padding-top:26px; text-align:left; align-items:stretch;">
           <div class="ob-title" style="text-align:center;">${t('ob.yourLevel')}</div>
           <div class="ob-sub" style="text-align:center; margin:8px auto 20px;">${t('ob.yourLevelSub')}</div>
-          ${OB_LEVELS.map(([k, ico]) => `
+          ${OB_LEVELS.map(([k, ico], i) => `${i === 2 ? `<div class="ob-or">${t('ob.lvl.noTest')}</div>` : ''}
             <button class="ob-opt ${_obLevel === k ? 'sel' : ''}" onclick="obPickLevel('${k}')">
               <span class="ob-ico">${ico}</span>
               <span style="min-width:0;">${t('ob.lvl.' + k + '.t')}<br><span style="font-size:11px; font-weight:500; color:var(--soft);">${t('ob.lvl.' + k + '.s')}</span></span>
@@ -48378,44 +48492,74 @@
             </button>`).join('')}
         </div>
         <div class="ob-foot">
-          <button class="btn btn-primary btn-block" onclick="obAfterLevel()">${t('ob.next')}</button>
+          <button class="btn btn-primary btn-block" onclick="obAfterLevel()">${_obLevel === 'unknown' ? t('ob.pl.start') : t('ob.next')}</button>
         </div>`;
       return;
     }
-    // Шаг 6: мини-ТОПИК
-    if (_obStep === 6 && _obQuiz && _obQuiz.idx < _obQuiz.qs.length) {
-      const q = _obQuiz.qs[_obQuiz.idx];
+    // Шаг 6: короткий тест уровня
+    if (_obStep === 6 && _obQuiz && _obQuiz.cur) {
+      const q = _obQuiz.cur, n = _obQuiz.log.length + 1;
       el.innerHTML = `
         <div class="ob-top">
-          <div style="font-size:11px; letter-spacing:.16em; color:var(--soft); font-weight:600;">${t('ob.miniTest')} · ${_obQuiz.idx + 1} / ${_obQuiz.qs.length}</div>
-          <button class="ob-skip" onclick="obQuizFinish()">${t('ob.enough')}</button>
+          <div class="ob-pl-count">${t('ob.pl.count', { n, max: PL_MAX })}</div>
+          <button class="ob-skip" onclick="obPlExit()">${t('ob.pl.exit')}</button>
         </div>
-        <div class="ob-body" style="justify-content:flex-start; padding-top:18px; text-align:left; align-items:stretch;">
-          <div style="display:flex; gap:4px; margin-bottom:16px;">${_obQuiz.qs.map((_, i) => `<span style="flex:1; height:4px; border-radius:999px; background:${i < _obQuiz.idx ? 'var(--coral)' : 'rgba(var(--rose-rgb),.25)'};"></span>`).join('')}</div>
-          <div style="font-size:13px; font-weight:600; color:var(--berry); margin-bottom:10px;">${q.instr}</div>
-          ${q.passage ? `<div class="exam-passage ko" style="font-size:16px;">${q.passage}</div>` : ''}
-          ${q.options.map((o, i) => `
-            <button class="ob-opt" onclick="obQuizAnswer(${i + 1})">
-              <span class="ob-ico" style="font-size:14px;">${TOPIK_CIRCLED[i]}</span><span class="ko">${o}</span>
+        <div class="ob-body ob-pl" style="justify-content:flex-start; padding-top:18px; text-align:left; align-items:stretch;">
+          <div class="ob-pl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${PL_MAX}" aria-valuenow="${n - 1}" aria-label="${escAttr(t('ob.pl.count', { n, max: PL_MAX }))}">${Array.from({ length: PL_MAX }, (_, i) => `<span class="${i < n - 1 ? 'on' : i === n - 1 ? 'now' : ''}"></span>`).join('')}</div>
+          <div class="ob-pl-ask" tabindex="-1">${t('ob.pl.' + q.t)}</div>
+          <div class="ob-pl-card">
+            <div class="ko ob-pl-ko ${q.ko.length > 12 ? 'long' : ''}" lang="ko">${escHtml(q.ko).replace('( )', '<span class="ob-pl-gap"></span>')}</div>
+            ${q.tr ? `<div class="ob-pl-tr">${escHtml(plTx(q.tr))}</div>` : ''}
+          </div>
+          ${q.view.map((o, i) => `
+            <button type="button" class="ob-opt" onclick="obPlPick(${i}, this)">
+              <span class="ob-ico ob-pl-n" aria-hidden="true">${i + 1}</span><span class="${q.ko2 ? 'ko' : ''}" ${q.ko2 ? 'lang="ko"' : ''}>${escHtml(o.x)}</span>
             </button>`).join('')}
+        </div>
+        <div class="ob-foot">
+          <button type="button" class="btn btn-ghost btn-block" onclick="obPlPick(-1, this)">${t('ob.pl.dunno')}</button>
         </div>`;
+      if (n > 1) try { el.querySelector('.ob-pl-ask').focus({ preventScroll: true }); } catch (_) {}
       return;
     }
-    // Шаг 7: финал — вердикт мини-теста, персональный план недели, прямой вход в занятия
-    const effLvl = obEffectiveLevel();
-    let levelLine = '';
+    // Шаг 7: финал — итог теста, первый урок, план недели, прямой вход в занятия
+    const effLvl = obEffectiveLevel(), startKey = obStartKey();
+    let levelLine = '', reviewCard = '';
     if (_obQuiz) {
-      const sc = _obQuiz.score, n = _obQuiz.qs.length;
-      const verdict = sc >= Math.ceil(n * 0.75) ? ['🌳', t('ob.verdictHi.title', { sc: sc, n: n }), t('ob.verdictHi.sub')]
-        : sc >= Math.ceil(n * 0.45) ? ['🌸', t('ob.verdictMid.title', { sc: sc, n: n }), t('ob.verdictMid.sub')]
-        : ['🌱', t('ob.verdictLow.title', { sc: sc, n: n }), t('ob.verdictLow.sub')];
+      const passed = plVerdict(_obQuiz.log).passed;
       levelLine = `
-        <div class="card card-padded" style="margin:0 0 14px; text-align:center; background:linear-gradient(160deg, var(--card), var(--paper));">
-          <div style="font-size:38px;">${verdict[0]}</div>
-          <div class="display" style="font-size:19px; color:var(--berry); margin-top:4px;">${verdict[1]}</div>
-          <div style="font-size:12px; color:var(--soft); margin-top:6px; line-height:1.55;">${verdict[2]}</div>
+        <div class="card card-padded ob-res">
+          <div class="display" style="font-size:19px; color:var(--berry);">${t('ob.pl.res.' + startKey + '.t')}</div>
+          <div style="font-size:12.5px; color:var(--soft); margin-top:6px; line-height:1.55;">${t('ob.pl.res.' + startKey + '.s')}</div>
+          <div class="ob-res-steps">${[1, 2, 3, 4].map(k => `<span class="${k <= passed ? 'on' : ''}">${k <= passed ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : ''}${t('ob.pl.s' + k)}</span>`).join('')}</div>
         </div>`;
+      reviewCard = `
+        <details class="card card-padded ob-rev">
+          <summary>${t('ob.pl.review')}<i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+          ${_obQuiz.log.map(x => {
+            const right = plTx(x.q.o[0]), full = x.q.ko.includes('( )') ? x.q.ko.replace('( )', right) : x.q.ko;
+            return `<div class="ob-rev-row ${x.ok ? 'ok' : ''}">
+              <i class="fa-solid ${x.ok ? 'fa-check' : 'fa-xmark'}" aria-hidden="true"></i>
+              <div style="min-width:0;"><div class="ko" lang="ko">${escHtml(full)}</div>
+              <div class="ob-rev-a">${x.q.ko2 ? `<span class="ko" lang="ko">${escHtml(right)}</span>${x.q.tr ? ' · ' + escHtml(plTx(x.q.tr)) : ''}` : x.q.m ? `[${escHtml(right)}] · ${escHtml(plTx(x.q.m))}` : escHtml(right)}</div>
+              ${x.ok ? '' : `<div class="ob-rev-y">${x.pick ? t('ob.pl.yours', { a: escHtml(x.pick) }) : t('ob.pl.yoursNo')}</div>`}</div>
+            </div>`;
+          }).join('')}
+        </details>`;
     }
+    // Урок, который реально откроется по кнопке (у занимающейся — её собственный текущий)
+    const tgt = placementTarget(startKey);
+    const first = tgt.mid === 'm1' && tgt.lesson.id === LESSON_MODULES.m1.lessons[0].id;
+    const startCard = `
+      <div class="card card-padded ob-start">
+        <div class="page-eyebrow" style="color:var(--coral);">${t('ob.pl.here')}</div>
+        <div class="ob-start-row">
+          <span class="ob-start-ko ko" lang="ko">${escHtml(LESSON_MODULES[tgt.mid].tabLabel)}</span>
+          <div style="min-width:0;"><div class="ob-start-t">${escHtml(lessonTitle(tgt.lesson))}</div>
+          <div class="ob-start-s">${t('lesson.lesson')} ${tgt.lesson.num} · <span class="ko" lang="ko">${escHtml(tgt.lesson.ko || '')}</span></div></div>
+        </div>
+        ${!first && !tgt.started ? `<div class="ob-start-note">${t('ob.pl.below')}${_obIntent === 'register' ? '' : ` <button type="button" class="ob-start-zero" onclick="finishOnboarding('lesson', true)">${t('ob.pl.fromZero')}</button>`}</div>` : ''}
+      </div>`;
     const planKeys = {
       zero:   ['ob.plan.zero.1', 'ob.plan.zero.2', 'ob.plan.zero.3'],
       hangul: ['ob.plan.hangul.1', 'ob.plan.hangul.2', 'ob.plan.hangul.3'],
@@ -48442,7 +48586,9 @@
         </div>
         <div class="ob-title" style="text-align:center; font-size:22px; margin-bottom:14px;">${_obName ? t('ob.allReadyName', { name: escHtml(_obName) }) : t('ob.allReady')}</div>
         ${levelLine}
+        ${startCard}
         ${planCard}
+        ${reviewCard}
         ${_obGender === 'm' && !getSettings().darkTheme ? `
         <div class="card card-padded" style="margin:0 0 14px; background:linear-gradient(140deg, #0D1322, #14244A); border:none; text-align:left;">
           <div style="display:flex; align-items:center; gap:12px;">
@@ -48460,7 +48606,7 @@
         ${_obIntent === 'register' ? `
         <button class="btn btn-primary btn-block" onclick="finishOnboarding(true)">${t('ob.createAcc')}</button>
         <button class="ob-skip" style="display:block; margin:8px auto 0;" onclick="finishOnboarding(false)">${t('ob.look')}</button>` : `
-        <button class="btn btn-primary btn-block" onclick="finishOnboarding('${effLvl === 'basic' ? 'lessons' : 'lesson'}')">${effLvl === 'basic' ? t('ob.goLessons') : t('ob.goLesson')}</button>
+        <button class="btn btn-primary btn-block" onclick="finishOnboarding('lesson')">${first ? t('ob.goLesson') : t('ob.goThis')}</button>
         <button class="btn btn-ghost btn-block" style="margin-top:10px;" onclick="finishOnboarding(true)">${t('ob.createAcc')}</button>
         <button class="ob-skip" style="display:block; margin:8px auto 0;" onclick="finishOnboarding(false)">${t('ob.look')}</button>`}
       </div>`;
@@ -48510,50 +48656,108 @@
     UStore.set('settings', s); applySettings(); paintOnboard();
   }
   function obPickLevel(k) { _obLevel = k; paintOnboard(); }
-  // Итоговый уровень: явный выбор либо оценка по мини-тесту (доля верных ответов)
-  function obEffectiveLevel() {
-    if (_obLevel && _obLevel !== 'unknown') return _obLevel;
-    if (!_obQuiz || !_obQuiz.qs.length) return 'zero';
-    const r = _obQuiz.score / _obQuiz.qs.length;
-    return r >= 0.75 ? 'basic' : r >= 0.45 ? 'hangul' : 'zero';
+  // ── Короткий тест уровня: до 7 вопросов, лесенкой от букв к связной речи ──
+  // Ступени = границы курса: 1 буквы (М1, уроки 1–2) · 2 слова и простые фразы (М1) ·
+  // 3 частицы и времена (М2) · 4 связная речь (М3). Выше ступень — только если сдана нижняя.
+  // Правильный вариант всегда первый в o, на экране варианты перемешаны. tr — перевод предложения,
+  // чтобы проверялась форма, а не словарный запас. m — перевод слова на чтение, виден только в разборе.
+  const PL_MAX = 7;
+  const PL_BANK = {
+    1: [
+      { t: 'read', ko: '나무', m: { ru: 'дерево', en: 'tree', uz: 'daraxt', kk: 'ағаш' }, o: [['наму', 'namu'], ['мана', 'mana'], ['ному', 'nomu'], ['нима', 'nima']] },
+      { t: 'read', ko: '오리', m: { ru: 'утка', en: 'duck', uz: 'oʻrdak', kk: 'үйрек' }, o: [['ори', 'ori'], ['ури', 'uri'], ['оми', 'omi'], ['ира', 'ira']] },
+      { t: 'read', ko: '하나', m: { ru: 'один', en: 'one', uz: 'bir', kk: 'бір' }, o: [['хана', 'hana'], ['хону', 'honu'], ['нама', 'nama'], ['сана', 'sana']] },
+      { t: 'read', ko: '미소', m: { ru: 'улыбка', en: 'smile', uz: 'tabassum', kk: 'жымиыс' }, o: [['мисо', 'miso'], ['мусо', 'muso'], ['сими', 'simi'], ['нисо', 'niso']] }
+    ],
+    2: [
+      { t: 'mean', ko: '학교', o: [{ ru: 'школа', en: 'school', uz: 'maktab', kk: 'мектеп' }, { ru: 'книга', en: 'book', uz: 'kitob', kk: 'кітап' }, { ru: 'дом', en: 'house', uz: 'uy', kk: 'үй' }, { ru: 'друг', en: 'friend', uz: 'doʻst', kk: 'дос' }] },
+      { t: 'mean', ko: '친구', o: [{ ru: 'друг', en: 'friend', uz: 'doʻst', kk: 'дос' }, { ru: 'семья', en: 'family', uz: 'oila', kk: 'отбасы' }, { ru: 'учитель', en: 'teacher', uz: 'oʻqituvchi', kk: 'мұғалім' }, { ru: 'школа', en: 'school', uz: 'maktab', kk: 'мектеп' }] },
+      { t: 'mean', ko: '물', o: [{ ru: 'вода', en: 'water', uz: 'suv', kk: 'су' }, { ru: 'хлеб', en: 'bread', uz: 'non', kk: 'нан' }, { ru: 'рука', en: 'hand', uz: 'qoʻl', kk: 'қол' }, { ru: 'день', en: 'day', uz: 'kun', kk: 'күн' }] },
+      { t: 'mean', ko: '이것은 책이에요.', o: [{ ru: 'Это книга.', en: 'This is a book.', uz: 'Bu kitob.', kk: 'Бұл — кітап.' }, { ru: 'Это не книга.', en: 'This is not a book.', uz: 'Bu kitob emas.', kk: 'Бұл кітап емес.' }, { ru: 'Это стул.', en: 'This is a chair.', uz: 'Bu stul.', kk: 'Бұл — орындық.' }, { ru: 'Где книга?', en: 'Where is the book?', uz: 'Kitob qayerda?', kk: 'Кітап қайда?' }] },
+      { t: 'mean', ko: '시간이 없어요.', o: [{ ru: 'Нет времени.', en: 'There is no time.', uz: 'Vaqt yoʻq.', kk: 'Уақыт жоқ.' }, { ru: 'Есть время.', en: 'There is time.', uz: 'Vaqt bor.', kk: 'Уақыт бар.' }, { ru: 'Который час?', en: 'What time is it?', uz: 'Soat nechchi boʻldi?', kk: 'Сағат неше болды?' }, { ru: 'Сегодня нет урока.', en: 'There is no class today.', uz: 'Bugun dars yoʻq.', kk: 'Бүгін сабақ жоқ.' }] }
+    ],
+    3: [
+      { t: 'gap', ko: '저는 도서관( ) 공부해요.', ko2: 1, o: ['에서', '에', '를', '이'], tr: { ru: 'Я занимаюсь в библиотеке.', en: 'I study at the library.', uz: 'Men kutubxonada dars qilaman.', kk: 'Мен кітапханада сабақ оқимын.' } },
+      { t: 'gap', ko: '어제 친구를 ( ).', ko2: 1, o: ['만났어요', '만나요', '만날 거예요', '만나세요'] },
+      { t: 'gap', ko: '저는 커피( ) 마셔요.', ko2: 1, o: ['를', '에서', '이', '에'], tr: { ru: 'Я пью кофе.', en: 'I drink coffee.', uz: 'Men qahva ichaman.', kk: 'Мен кофе ішемін.' } },
+      { t: 'gap', ko: '사과 세 ( ) 주세요.', ko2: 1, o: ['개', '명', '살', '시'], tr: { ru: 'Дайте три яблока, пожалуйста.', en: 'Three apples, please.', uz: 'Uchta olma bering, iltimos.', kk: 'Үш алма беріңізші.' } },
+      { t: 'gap', ko: '오늘은 월요일이에요. 내일은 ( )이에요.', ko2: 1, o: ['화요일', '일요일', '목요일', '토요일'] }
+    ],
+    4: [
+      { t: 'gap', ko: '비가 ( ) 모두 집에 있었어요.', ko2: 1, o: ['와서', '오지만', '오거나', '오러'], tr: { ru: 'Шёл дождь, поэтому все были дома.', en: 'It was raining, so everyone stayed home.', uz: 'Yomgʻir yoqqani uchun hamma uyda edi.', kk: 'Жаңбыр жауғандықтан, бәрі үйде болды.' } },
+      { t: 'gap', ko: '저는 피아노를 칠 ( ) 있어요.', ko2: 1, o: ['수', '것', '때', '데'], tr: { ru: 'Я умею играть на пианино.', en: 'I can play the piano.', uz: 'Men pianino chala olaman.', kk: 'Мен пианинода ойнай аламын.' } },
+      { t: 'gap', ko: '여기에서 사진을 찍지 ( ).', ko2: 1, o: ['마세요', '주세요', '보세요', '있어요'], tr: { ru: 'Не фотографируйте здесь.', en: 'Please don’t take photos here.', uz: 'Bu yerda suratga olmang.', kk: 'Бұл жерде суретке түсірмеңіз.' } },
+      { t: 'gap', ko: '지금 책을 읽( ) 있어요.', ko2: 1, o: ['고', '어서', '으면', '지만'], tr: { ru: 'Сейчас я читаю книгу.', en: 'I am reading a book now.', uz: 'Hozir kitob oʻqiyapman.', kk: 'Қазір кітап оқып отырмын.' } },
+      { t: 'text', ko: '내일은 민수 씨 생일이에요. 그래서 친구들과 같이 저녁을 먹을 거예요.', o: [{ ru: 'Завтра будет ужин с друзьями.', en: 'There will be dinner with friends tomorrow.', uz: 'Ertaga doʻstlar bilan kechki ovqat boʻladi.', kk: 'Ертең достармен кешкі ас болады.' }, { ru: 'Вчера был день рождения.', en: 'The birthday was yesterday.', uz: 'Tugʻilgan kun kecha edi.', kk: 'Туған күн кеше болды.' }, { ru: 'Минсу пойдёт в школу один.', en: 'Minsu will go to school alone.', uz: 'Minsu maktabga yolgʻiz boradi.', kk: 'Минсу мектепке жалғыз барады.' }, { ru: 'Друзья не придут.', en: 'The friends will not come.', uz: 'Doʻstlar kelmaydi.', kk: 'Достары келмейді.' }] }
+    ]
+  };
+  // Текст варианта на языке интерфейса. Пара [кириллица, латиница] — чтение слова
+  function plTx(o) {
+    if (typeof o === 'string') return o;
+    if (Array.isArray(o)) return (APP_LANG === 'en' || APP_LANG === 'uz') ? o[1] : o[0];
+    return o[APP_LANG] || o.ru;
   }
+  // log: [{ s: ступень, ok }] → { ask: ступень следующего вопроса } либо { passed: 0–4, key }.
+  // Ступень сдана при двух верных (третий вопрос — если 1:1). На буквы хватает одного верного:
+  // дальше всё равно надо читать; но если на словах 0 из 2 — буквы перепроверяем (вдруг угадала).
+  function plVerdict(log) {
+    const of = s => { const a = log.filter(x => x.s === s), r = a.filter(x => x.ok).length; return { n: a.length, r, w: a.length - r }; };
+    const end = passed => ({ passed, key: ['zero', 'hangul', 'm2', 'm3', 'm4'][passed] });
+    const a = of(1), full = log.length >= PL_MAX;
+    if (!a.n) return { ask: 1 };
+    if (a.w >= 2) return end(0);
+    if (a.w === 1 && a.r < 2) return { ask: 1 };
+    let passed = 1;
+    for (let s = 2; s <= 4; s++) {
+      const x = of(s);
+      if (x.r >= 2) { passed = s; continue; }
+      if (x.w >= 2) {
+        if (s === 2 && x.r === 0 && a.r < 2 && !full) return { ask: 1 };
+        return end(passed);
+      }
+      return full ? end(passed) : { ask: s };
+    }
+    return end(passed);
+  }
+  // Точка старта: итог теста либо выбор без теста («Читаю и немного говорю» → Модуль 2)
+  function obStartKey() {
+    if (_obLevel === 'unknown') return (_obQuiz && plVerdict(_obQuiz.log).key) || 'zero';
+    return _obLevel === 'hangul' ? 'hangul' : _obLevel === 'basic' ? 'm2' : 'zero';
+  }
+  // Прежняя трёхступенчатая шкала профиля знакомства (план недели, советы)
+  function obEffectiveLevel() { const k = obStartKey(); return (k === 'zero' || k === 'hangul') ? k : 'basic'; }
+  function placeStudyLevel(key) { return (key === 'm3' || key === 'm4') ? 'inter' : 'beginner'; }
   function obAfterLevel() {
     if (!_obLevel) { toast(t('ob.pickOne')); return; }
-    if (_obLevel === 'unknown' || (_obGoals.includes('topik') && _obLevel !== 'zero')) {
-      obStartMiniQuiz();
-    } else {
-      _obStep = 7;
-      paintOnboard();
-    }
-  }
-  function obStartMiniQuiz() {
-    // Мини-квиз берёт вопросы из банков TOPIK — дожидаемся ленивой загрузки
-    if (!topikExamsReady()) { ensureTopikExams().then(() => obStartMiniQuiz()); return; }
-    // 10 лёгких вопросов из реальных ТОПИК (читение 31-39: тема текста и пропуски)
-    const pick = [[102, [31, 32, 34, 35, 38]], [96, [31, 33, 34, 36, 39]]];
-    const qs = [];
-    pick.forEach(([ex, nums]) => {
-      const bank = (t1Exams()[ex] || {}).reading;
-      if (!bank) return;
-      nums.forEach(n => { const q = bank.questions.find(x => x.n === n); if (q) qs.push(q); });
-    });
-    if (!qs.length) { _obStep = 7; paintOnboard(); return; }
-    _obQuiz = { qs: shuffleArr(qs), idx: 0, score: 0 };
-    _obStep = 6;
-    paintOnboard();
-  }
-  function obQuizAnswer(num) {
-    const q = _obQuiz.qs[_obQuiz.idx];
-    if (num === q.answer) _obQuiz.score++;
-    _obQuiz.idx++;
-    paintOnboard();
-  }
-  function obQuizFinish() {
-    _obQuiz.qs = _obQuiz.qs.slice(0, Math.max(1, _obQuiz.idx)); // оцениваем по отвеченным
-    _obQuiz.idx = _obQuiz.qs.length;
+    if (_obLevel === 'unknown') { _obQuiz = { log: [], cur: null, lock: false }; _obStep = 6; obPlNext(); return; }
+    _obQuiz = null;   // выбрала уровень сама — старый итог теста не показываем
     _obStep = 7;
     paintOnboard();
   }
+  function obPlNext() {
+    const v = plVerdict(_obQuiz.log);
+    if (v.ask) {
+      const used = _obQuiz.log.map(x => x.q), q = shuffleArr(PL_BANK[v.ask].filter(x => !used.includes(x)))[0];
+      _obQuiz.cur = { ...q, src: q, s: v.ask, view: shuffleArr(q.o.map((x, i) => ({ x: plTx(x), ok: i === 0 }))) };
+      _obQuiz.lock = false;
+    } else { _obQuiz.cur = null; _obStep = 7; }
+    paintOnboard();
+  }
+  // i — номер варианта на экране, −1 — «Не знаю». Верно/неверно сразу не показываем: это не урок,
+  // разбор ждёт в итоге. Пауза даёт увидеть выбор и не даёт двойному касанию ответить дважды.
+  function obPlPick(i, btn) {
+    const z = _obQuiz;
+    if (!z || !z.cur || z.lock) return;
+    z.lock = true;
+    if (btn && i >= 0) btn.classList.add('sel');
+    const o = i >= 0 ? z.cur.view[i] : null;
+    setTimeout(() => {
+      if (_obQuiz !== z || _obStep !== 6 || !document.getElementById('onboard')) return;   // вышла из теста
+      z.log.push({ q: z.cur.src, s: z.cur.s, ok: !!(o && o.ok), pick: o ? o.x : '' });
+      obPlNext();
+    }, 260);
+  }
+  function obPlExit() { _obQuiz = null; _obLevel = ''; _obStep = 5; paintOnboard(); }
 
   // ── Мишка-гид «Комдори» на главной ──
   // Одна конкретная подсказка «что сделать сейчас»: знакомство → повторение SRS →

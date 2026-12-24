@@ -13849,3 +13849,82 @@ html.km-land #app-tour .tour-card.hello .tour-title { font-size: 19px; }
 .sproai-banner-ico { font-size: 22px; flex-shrink: 0; }
 .sproai-banner-tx { font-size: 12px; line-height: 1.45; flex: 1; min-width: 0; }
 body.theme-dark .sproai-banner { background: linear-gradient(135deg, #2A2018, #2A1C22); border-color: #5A4030; color: #F1E4E8; }
+
+/* ═══════════ Знакомство: короткий тест уровня и итог (24.12.2026) ═══════════ */
+.ob-or { font-size: 12px; font-weight: 600; color: var(--soft); margin: 8px 4px 10px; }
+.ob-pl-count { font-size: 12.5px; font-weight: 600; color: var(--soft); }
+.ob-pl-bar { display: flex; gap: 4px; margin-bottom: 18px; }
+.ob-pl-bar span { flex: 1; height: 5px; border-radius: 999px; background: rgba(var(--accent-rgb),.18); transition: background .25s ease-out; }
+.ob-pl-bar span.on { background: var(--coral); }
+.ob-pl-bar span.now { background: rgba(var(--accent-rgb),.5); }
+.ob-pl-ask { font-size: 14px; font-weight: 600; color: var(--soft); margin-bottom: 10px; outline: none; }
+.ob-pl-card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px 16px; margin-bottom: 14px; text-align: center; animation: obPlIn .24s ease-out; }
+.ob-pl-ko { font-size: 34px; font-weight: 700; line-height: 1.35; color: var(--berry); word-break: keep-all; overflow-wrap: anywhere; }
+.ob-pl-ko.long { font-size: 21px; line-height: 1.6; }
+.ob-pl-gap { display: inline-block; width: 2.6em; height: 1.15em; margin: 0 .12em; vertical-align: -.18em; border-radius: 8px; border: 1.5px dashed var(--coral); background: rgba(var(--accent-rgb),.08); }
+.ob-pl-tr { font-size: 13px; line-height: 1.5; color: var(--soft); margin-top: 8px; }
+.ob-pl .ob-opt > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.ob-res { margin: 0 0 14px; text-align: center; }
+.ob-res-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 14px; }
+.ob-res-steps span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--soft); border: 1px dashed var(--line-strong); }
+.ob-res-steps span i { font-size: 10px; }
+.ob-res-steps span.on { color: var(--berry); border: 1px solid transparent; background: rgba(var(--accent-rgb),.14); }
+.ob-res-steps span.on i { color: var(--coral); }
+.ob-start { margin: 0 0 14px; text-align: left; border-color: var(--coral); }
+.ob-start-row { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.ob-start-ko { flex-shrink: 0; padding: 10px 12px; border-radius: 14px; background: var(--blush); color: var(--berry); font-size: 13px; font-weight: 700; }
+.ob-start-t { font-size: 16px; font-weight: 700; line-height: 1.3; color: var(--berry); overflow-wrap: anywhere; }
+.ob-start-s { font-size: 12.5px; line-height: 1.45; color: var(--soft); margin-top: 2px; }
+.ob-start-note { font-size: 12.5px; line-height: 1.55; color: var(--soft); margin-top: 12px; }
+.ob-start-zero { display: inline; padding: 6px 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--berry); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ob-rev { margin: 0 0 14px; text-align: left; }
+.ob-rev summary { display: flex; align-items: center; justify-content: space-between; min-height: 28px; font-size: 13.5px; font-weight: 700; color: var(--berry); cursor: pointer; list-style: none; }
+.ob-rev summary::-webkit-details-marker { display: none; }
+.ob-rev summary i { font-size: 11px; color: var(--soft); transition: transform .24s ease-out; }
+.ob-rev[open] summary i { transform: rotate(180deg); }
+.ob-rev-row { display: flex; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; color: var(--berry); }
+.ob-rev summary + .ob-rev-row { margin-top: 10px; }
+.ob-rev-row > i { width: 16px; margin-top: 4px; font-size: 13px; text-align: center; color: var(--bad-ink); flex-shrink: 0; }
+.ob-rev-row.ok > i { color: var(--ok-ink, var(--sage)); }
+.ob-rev-a { font-size: 12.5px; color: var(--soft); }
+.ob-rev-y { font-size: 12.5px; color: var(--bad-ink); }
+@keyframes obPlIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+body.calm-motion .ob-pl-card { animation: none; }
+@media (prefers-reduced-motion: reduce) { .ob-pl-card { animation: none; } }
+.ob-pl-ask:focus, .ob-pl-ask:focus-visible { outline: none !important; box-shadow: none !important; }
+.ob-pl .ob-opt .ko { font-size: 17px; }
+.ob-pl-n { font-size: 14px; font-weight: 700; color: var(--berry); }
+#onboard .ob-opt.sel { border-color: var(--coral); }
+/* Итог теста: мишка меньше, чтобы первый урок был виден без прокрутки */
+#onboard .ob-body:has(> .ob-res) > .ob-art { width: 88px !important; height: 88px !important; margin-bottom: 8px !important; }
+#onboard .ob-body:has(> .ob-res) > .ob-art img { height: 78px !important; }
+/* Телефон лёжа: вопрос компактнее, варианты и уровни в два столбца */
+html.km-land #onboard .ob-body.ob-pl[style], html.km-land #onboard .ob-body[style]:has(> .ob-or) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+html.km-land #onboard .ob-body.ob-pl { padding-top: 6px !important; }
+html.km-land #onboard .ob-pl-bar { margin-bottom: 6px; }
+html.km-land #onboard .ob-pl-ask { margin-bottom: 5px; font-size: 13px; }
+html.km-land #onboard .ob-pl-card { padding: 6px 14px; margin-bottom: 8px; }
+html.km-land #onboard .ob-pl-ko { font-size: 24px; line-height: 1.3; }
+html.km-land #onboard .ob-pl-ko.long { font-size: 17px; line-height: 1.4; }
+html.km-land #onboard .ob-pl-tr { margin-top: 0; font-size: 12.5px; }
+html.km-land #onboard .ob-pl .ob-opt { padding: 6px 12px; margin-bottom: 7px; font-size: 13px; line-height: 1.3; }
+html.km-land #onboard .ob-pl .ob-ico { width: 28px; height: 28px; }
+html.km-land #onboard .ob-pl + .ob-foot { padding-top: 4px; padding-bottom: 8px; }
+html.km-land #onboard .ob-pl + .ob-foot .btn { padding-top: 9px; padding-bottom: 9px; }
+html.km-land #onboard .ob-or { margin: 2px 4px 8px; }
+html.km-land #onboard .ob-body[style]:has(> .ob-or) .ob-opt { padding: 7px 12px; margin-bottom: 7px; }
+@media (max-height: 340px) {
+  html.km-land #onboard .ob-body[style]:has(> .ob-or) { padding-top: 0 !important; }
+  html.km-land #onboard .ob-body[style]:has(> .ob-or) .ob-title { font-size: 19px; }
+  html.km-land #onboard .ob-body[style]:has(> .ob-or) .ob-sub { display: none; }
+  html.km-land #onboard .ob-body[style]:has(> .ob-or) .ob-title { margin-bottom: 8px; }
+  html.km-land #onboard .ob-body[style]:has(> .ob-or) .ob-opt { padding: 4px 10px; margin-bottom: 5px; line-height: 1.3; }
+  html.km-land #onboard .ob-or { margin: 0 4px 5px; }
+}
+/* Итог лёжа: слева результат (вместо мишки), справа первый урок, план и ответы */
+html.km-land #onboard .ob-body[style]:has(> .ob-res) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html.km-land #onboard .ob-body[style]:has(> .ob-res) > .ob-art { display: none; }
+html.km-land #onboard .ob-body[style]:has(> .ob-art) > .ob-res { grid-column: 1; grid-row: 2 / span 3; padding: 14px; align-self: start; }
+html.km-land #onboard .ob-body[style]:has(> .ob-art) > .ob-start { padding: 14px; }
+html.km-land #onboard .ob-res-steps { margin-top: 10px; }
+html.km-land #onboard .ob-body[style]:has(> .ob-art) > .ob-rev { grid-column: 2; }
