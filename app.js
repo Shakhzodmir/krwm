@@ -5342,7 +5342,7 @@
   // Версия сборки: держать ВРУЧНУЮ синхронной с ?v= в index.html при каждом деплое
   // (те же 3 места — stylesheet/preload/script). Используется тихим автообновлением
   // ниже — сама загрузка кода по-прежнему идёт через ?v=.
-  const APP_VERSION = '20261228c';
+  const APP_VERSION = '20261228d';
   // Версия отдельного файла = отпечаток его содержимого из index.html (window.KM_V, ставит
   // docs/perf/version.js). Файл не менялся — адрес тот же, браузер берёт его из кэша, а не
   // перекачивает после каждого обновления сайта. Нет отпечатка — версия сайта, как раньше.
@@ -13164,11 +13164,23 @@
         </div>
         <div style="font-size:13px; color:var(--ink); line-height:1.55; white-space:pre-wrap; word-break:break-word;">${escHtml(f.text || '')}</div>
         <div style="font-size:10.5px; color:var(--soft); margin-top:8px;">${escHtml(f.name || t('auth.guest'))}${f.email ? ` · ${escHtml(f.email)}` : ''}</div>
-        <div style="display:flex; gap:8px; margin-top:10px;">
-          <button onclick="adminToggleFeedbackDone('${f.id}', ${f.done ? 'false' : 'true'})" class="btn btn-ghost" style="flex:1; padding:7px 8px; font-size:11px;">${f.done ? t('s2.adm.inboxReopen') : t('s2.adm.inboxRead')}</button>
-          <button onclick="adminDeleteFeedback('${f.id}')" class="btn btn-ghost" style="padding:7px 12px; font-size:11px; color:var(--bad-ink); border-color:rgba(179,58,74,.25);"><i class="fa-solid fa-trash"></i></button>
+        ${_fbCanReply(f) ? '' : `<div style="font-size:10.5px; color:var(--soft); margin-top:4px;">${t('s2.adm.inboxNoReply')}</div>`}
+        <div class="fb-acts">
+          ${_fbCanReply(f) ? `<button onclick="adminReplyFeedback('${jsStr(f.id)}')" class="btn btn-primary"><i class="fa-solid fa-reply" aria-hidden="true"></i> ${t('s2.adm.inboxReply')}</button>` : ''}
+          <button onclick="adminToggleFeedbackDone('${jsStr(f.id)}', ${f.done ? 'false' : 'true'})" class="btn btn-ghost">${f.done ? t('s2.adm.inboxReopen') : t('s2.adm.inboxRead')}</button>
+          <button onclick="adminDeleteFeedback('${jsStr(f.id)}')" class="btn btn-ghost fb-del" aria-label="${escHtml(t('s2.adm.inboxDel'))}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
         </div>
       </div>`).join('')}</div>`;
+  }
+  // Ответить можно только тому, кто писал из своего аккаунта: у гостя личного чата нет
+  function _fbCanReply(f) {
+    return !!f && _kmSafeKey(f.uid) && /^(user|admin)_/.test(f.uid) && f.uid !== myUid();
+  }
+  function adminReplyFeedback(id) {
+    if (!ensureAdminAccess()) return;
+    const f = _feedbackCache && _feedbackCache[id];
+    if (!_fbCanReply(f)) return;
+    openChat(f.uid, String(f.name || t('friend.noName')).slice(0, 80));
   }
   function adminToggleFeedbackDone(id, done) {
     if (!ensureAdminAccess() || typeof _db === 'undefined') return;
@@ -33551,12 +33563,15 @@
       slow: p.slow === true,
       topic: _TALK_UI_TOPICS.indexOf(p.topic) >= 0 ? p.topic : 'free',
       micPick: (p.micMode === 'free' || p.micMode === 'hold') ? p.micMode : _talkDefaultMicMode(),
-      cc: p.cc !== false
+      cc: p.cc !== false,
+      ear: p.ear === true
     };
   }
+  // «На слух»: реплики Комдори без текста. Без озвучки (текстовый режим) слушать нечего — текст виден всегда
+  function _talkEarOn(c) { return !!(c && c.ear && !c.textMode); }
   function _talkPrefsSave() {
     const c = _talk; if (!c) return;
-    try { UStore.set('talkPrefs', { mood: c.mood, casual: !!c.casual, slow: !!c.slow, topic: c.topic, micMode: c.micPick, cc: !!c.cc }); } catch (_) {}
+    try { UStore.set('talkPrefs', { mood: c.mood, casual: !!c.casual, slow: !!c.slow, topic: c.topic, micMode: c.micPick, cc: !!c.cc, ear: !!c.ear }); } catch (_) {}
   }
   // 429 talk_ip / 503 talk_budget: до 00:00 UTC кнопка звонка неактивна (сутки — todayIsoDate)
   function _talkBlockSet(code) {
@@ -33689,6 +33704,10 @@
               <span class="talk-row-tx"><span class="talk-row-t"><i class="fa-solid fa-closed-captioning talk-row-ico" aria-hidden="true"></i> ${t('talk.setup.cc')}</span></span>
               <span class="switch" aria-hidden="true"></span>
             </button>
+            <button type="button" class="talk-row" id="talk-ear-row" role="switch" aria-checked="false" data-talk="ear">
+              <span class="talk-row-tx"><span class="talk-row-t"><i class="fa-solid fa-ear-listen talk-row-ico" aria-hidden="true"></i> ${t('talk.setup.ear')}</span><span class="talk-row-s">${t('talk.setup.earSub')}</span></span>
+              <span class="switch" aria-hidden="true"></span>
+            </button>
             <div class="talk-sound" id="talk-sound" hidden></div>
           </div>
         </div>
@@ -33719,6 +33738,7 @@
     if (a === 'topic') { if (_TALK_UI_TOPICS.indexOf(el.dataset.topic) >= 0) { c.topic = el.dataset.topic; _talkPrefsSave(); _talkSyncSetup(); } return; }
     if (a === 'mic') { if (el.dataset.mode === 'free' || el.dataset.mode === 'hold') { c.micPick = el.dataset.mode; _talkPrefsSave(); _talkSyncSetup(); } return; }
     if (a === 'cc') { if (!c.textMode) { c.cc = !c.cc; _talkPrefsSave(); _talkSyncSetup(); } return; }
+    if (a === 'ear') { if (!c.textMode) { c.ear = !c.ear; _talkPrefsSave(); _talkSyncSetup(); } return; }
     if (a === 'sound-on') {
       const st = getSettings(); st.sound = true; UStore.set('settings', st); applySettings();
       c.textMode = !_talkTtsAvailable();
@@ -33791,6 +33811,13 @@
       ccRow.setAttribute('aria-checked', String(on));
       ccRow.setAttribute('aria-disabled', String(!!c.textMode));
       ccRow.querySelector('.switch').classList.toggle('on', on);
+    }
+    const earRow = $('talk-ear-row');
+    if (earRow) {
+      const on = _talkEarOn(c);
+      earRow.setAttribute('aria-checked', String(on));
+      earRow.setAttribute('aria-disabled', String(!!c.textMode));
+      earRow.querySelector('.switch').classList.toggle('on', on);
     }
     // Звук выключен в настройках → «Включи звук или говори текстом»; озвучки нет вовсе → текстовый режим сам
     const snd = $('talk-sound');
@@ -34023,8 +34050,8 @@
     try { talkHistoryPush(); } catch (_) {}      // системная «назад» во время звонка = «Завершить звонок?»
     // Первая реплика — заготовка (без ИИ): звучит сразу, первый запрос к ИИ — после ответа ученицы
     c.history.push({ role: 'assistant', ko: line.ko });
-    _talkAddKomdori(line);
-    _talkSay(line.ko, { after: 'turn' });
+    const idx = _talkAddKomdori(line);
+    _talkSay(line.ko, { after: 'turn', idx: idx });
   }
   // ── Комдори говорит ──
   function _talkSay(ko, opt) {
@@ -34040,6 +34067,7 @@
     talkSpeak(ko, { slow: !!c.slow, onStart: () => { sawSound = true; } }).then(res => {
       if (!_talkAlive(tok) || c.phase !== 'komdori') return;
       c.talking = false;
+      if (!sawSound && (res === 'failed' || res === 'timeout')) _talkReveal(opt.idx === undefined ? c.bubbles.map(b => b.ko).lastIndexOf(ko) : opt.idx);   // «на слух»: не прозвучало — показываем текст
       if (!sawSound && (res === 'failed' || res === 'timeout') && !c.textMode) { if (++c.ttsFails >= 2) _talkTextMode(); }
       else if (res === 'done') c.ttsFails = 0;
       if (c.sayAfter === 'end') { talkCallEnd(c.sayReason); return; }
@@ -34257,8 +34285,8 @@
       try { talkXpAdd(TALK.xp.perTurn); } catch (_) {}
     }
     c.history.push({ role: 'assistant', ko: reply.ko, good: fix ? fix.good : '' });
-    _talkAddKomdori({ ko: reply.ko, tr: reply.tr || '', ru: reply.ru || '', words: shown, prov: r && r.provider });
-    _talkSay(reply.ko, { after: reply.end ? 'end' : 'turn', reason: 'ai_end' });
+    const idx = _talkAddKomdori({ ko: reply.ko, tr: reply.tr || '', ru: reply.ru || '', words: shown, prov: r && r.provider });
+    _talkSay(reply.ko, { after: reply.end ? 'end' : 'turn', reason: 'ai_end', idx: idx });
   }
   // Повтор после «Комдори задумался…»: тот же запрос ещё раз (его зовёт и хук «Продолжим» из E6)
   function talkRetryAsk() {
@@ -34280,8 +34308,8 @@
     _talkListenCancel();
     c.askSeq++; c.pending = null; c.pauseReason = ''; c.pausedFrom = '';      // летящий ответ ИИ уже не нужен
     const f = TALK_FAREWELL[c.casual ? 'ban' : 'jon'];
-    _talkAddKomdori({ ko: f.ko, tr: skLoc(f, 'tr'), ru: f.ru[APP_LANG] || f.ru.ru });
-    _talkSay(f.ko, { after: 'end', reason: 'time' });
+    const idx = _talkAddKomdori({ ko: f.ko, tr: skLoc(f, 'tr'), ru: f.ru[APP_LANG] || f.ru.ru });
+    _talkSay(f.ko, { after: 'end', reason: 'time', idx: idx });
   }
   // ── Минуты: идут в komdori/listening/recognizing и первые 3 с ожидания ИИ; не идут на паузе и в скрытой вкладке ──
   function _talkQuotaNow() {
@@ -34366,12 +34394,21 @@
     _talkListenCancel();
     c.holding = false;
     clearTimeout(c.bargeTimer);
-    _talkSay(b.ko, { after: c.phase === 'komdori' ? c.sayAfter : 'turn', reason: c.sayReason, replay: true });
+    _talkSay(b.ko, { after: c.phase === 'komdori' ? c.sayAfter : 'turn', reason: c.sayReason, replay: true, idx: idx });
   }
   function talkRepeatLast() {
     const c = _talk; if (!c || !c.lastKo) return;
     const idx = c.bubbles.map(b => b.ko).lastIndexOf(c.lastKo);
     if (idx >= 0) talkReplay(idx);
+  }
+  // «На слух»: показать текст одной реплики (кнопкой или сам, если озвучка не сработала)
+  function _talkReveal(idx, byTap) {
+    const b = document.querySelector(`#talk-log .talk-b-k[data-idx="${Number(idx)}"]`);
+    if (!b || b.classList.contains('shown')) return;
+    b.classList.add('shown');
+    const log = b.parentNode;
+    if (b === log.lastElementChild) log.scrollTop = log.scrollHeight;
+    if (byTap) { try { b.querySelector('.talk-ko').focus({ preventScroll: true }); } catch (_) {} }   // кнопка исчезла — фокус на текст
   }
   function talkToggleCc() {
     const c = _talk; if (!c || c.textMode) return;
@@ -34510,6 +34547,7 @@
     else if (a === 'repeat') talkRepeatLast();
     else if (a === 'hangup') talkHangup();
     else if (a === 'replay') talkReplay(Number(el.dataset.idx));
+    else if (a === 'reveal') _talkReveal(el.dataset.idx, true);
     else if (a === 'retry') { if (_talk && _talk.pauseReason === 'ai') talkRetryAsk(); else _talkContinue(); }
   }
   function _talkLogAppend(el) {
@@ -34525,14 +34563,24 @@
     c.bubbles.push({ ko: line.ko });
     const b = document.createElement('div');
     b.className = 'talk-b talk-b-k';
+    b.dataset.idx = String(idx);
     const play = document.createElement('button');
     play.type = 'button'; play.className = 'talk-play';
     play.dataset.talk = 'replay'; play.dataset.idx = String(idx);
     play.setAttribute('aria-label', t('talk.call.replayAria'));
     play.innerHTML = '<i class="fa-solid fa-volume-high" aria-hidden="true"></i>';
     const ko = document.createElement('div');
-    ko.className = 'ko talk-ko'; ko.lang = 'ko'; ko.textContent = line.ko;
-    b.append(play, ko);
+    ko.className = 'ko talk-ko'; ko.lang = 'ko'; ko.textContent = line.ko; ko.tabIndex = -1;
+    const ear = document.createElement('div');   // видна только в режиме «на слух», пока текст реплики закрыт
+    ear.className = 'talk-earbox';
+    const earTx = document.createElement('span');
+    earTx.className = 'talk-ear-t'; earTx.textContent = t('talk.ear.listen');
+    const earBtn = document.createElement('button');
+    earBtn.type = 'button'; earBtn.className = 'talk-ear-btn';
+    earBtn.dataset.talk = 'reveal'; earBtn.dataset.idx = String(idx);
+    earBtn.textContent = t('talk.ear.show');
+    ear.append(earTx, earBtn);
+    b.append(play, ear, ko);
     if (line.tr) { const tr = document.createElement('div'); tr.className = 'talk-tr'; tr.textContent = '[' + line.tr + ']'; b.append(tr); }
     if (line.ru) { const ru = document.createElement('div'); ru.className = 'talk-ru'; ru.textContent = line.ru; b.append(ru); }
     _talkLogAppend(b);
@@ -34643,7 +34691,7 @@
       status.classList.toggle('wave', (ph === 'komdori' && c.talking) || (ph === 'listening' && c.micActive));
       status.classList.toggle('warn', ph === 'paused' || c.hint === 'again');
     }
-    const log = $('talk-log'); if (log) log.classList.toggle('talk-nocc', !c.cc);
+    const log = $('talk-log'); if (log) { log.classList.toggle('talk-nocc', !c.cc); log.classList.toggle('talk-ear', _talkEarOn(c)); }
     const cc = $('talk-cc');
     if (cc) { cc.classList.toggle('on', c.cc); cc.setAttribute('aria-pressed', String(c.cc)); cc.setAttribute('aria-disabled', String(c.textMode)); }
     // Плашка: пауза сети, «Комдори задумался» и «Пауза — продолжим?» (вкладка была скрыта). Пауза «Завершить звонок?»

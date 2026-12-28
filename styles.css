@@ -2469,6 +2469,20 @@ body.calm-motion .talk-row .switch, body.calm-motion .talk-row .switch::after { 
 .talk-tr { font-size: 11.5px; color: var(--hush); margin-top: 2px; }
 .talk-ru { font-size: 12.5px; color: var(--soft); margin-top: 3px; }
 .talk-nocc .talk-tr, .talk-nocc .talk-ru { display: none; }
+/* «На слух»: вместо текста реплики — «Слушай…» и «Показать текст» */
+.talk-earbox { display: none; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-height: 32px; }
+.talk-ear .talk-b-k:not(.shown) .talk-earbox { display: flex; }
+.talk-ear .talk-b-k:not(.shown) :is(.talk-ko, .talk-tr, .talk-ru) { display: none; }
+.talk-ear-t { font-size: 14.5px; font-weight: 700; color: var(--berry); }
+.talk-ear-btn { position: relative; min-height: 32px; padding: 5px 12px; border: 1.5px solid var(--duo-blush); border-radius: 999px; background: none; color: var(--berry); font: 700 12.5px Inter, sans-serif; cursor: pointer; transition: background-color .22s var(--ease-out); }
+.talk-ear-btn::after { content: ''; position: absolute; inset: -7px -2px; }
+.talk-ear-btn:hover { background: var(--blush); }
+.talk-ear-btn:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
+.talk-log .talk-b-k .talk-ko:is(:focus, :focus-visible) { outline: none !important; box-shadow: none; }
+/* Письма в админке: «Ответить» · «Прочитано» · удалить */
+.fb-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.fb-acts .btn { flex: 1 1 88px; min-width: 0; min-height: 40px; padding: 7px 6px; font-size: 11.5px; }
+.fb-acts .fb-del { flex: 0 0 44px; color: var(--bad-ink); border-color: rgba(179,58,74,.25); }
 .talk-b-me { align-self: flex-end; background: var(--duo-berry); color: #FFF6F2; border-bottom-right-radius: 6px; }
 .talk-heard { font-size: 10.5px; opacity: .85; margin-bottom: 3px; display: flex; gap: 5px; align-items: center; }
 .talk-me-tx { font-size: 15px; font-weight: 700; line-height: 1.45; }
@@ -2517,6 +2531,8 @@ body.theme-dark .talk-live { border-color: var(--dk-fill-deep); }
 body.theme-dark .talk-b-k, body.theme-dark .talk-tool, body.theme-dark .talk-notice { background: #1E1E1E; border-color: #3A2A30; }
 body.theme-dark .talk-play { background: #2A1F23; color: var(--dk-ink); }
 body.theme-dark .talk-tr, body.theme-dark .talk-ru { color: #C9B9BE; }
+body.theme-dark .talk-ear-btn { border-color: #5A424B; }
+body.theme-dark .talk-ear-btn:hover { background: #2A1F23; }
 body.theme-dark .talk-b-me { background: var(--dk-fill-deep); color: #F2F5FA; }
 body.theme-dark .talk-fix { background: #3A3016; color: #F5E3B0; }
 body.theme-dark .talk-fix b { color: #FFE9A8; }
@@ -13546,7 +13562,7 @@ body.calm-motion .cal-up-photo { transition: none; }
 .hw-more-btn i { font-size: 10px; }
 
 /* ПРОФИЛЬ · три плитки в ряд: значок сверху по центру, подпись под ним (10.12.2026) */
-#screen-profile .profile-quick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin-top: 20px; }
+#screen-profile .profile-quick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 14px; }
 #screen-profile .profile-quick > .card { margin-top: 0 !important; flex-direction: column; align-items: center !important; justify-content: flex-start; text-align: center; gap: 9px !important; padding: 14px 8px 13px !important; min-width: 0; }
 #screen-profile .profile-quick > .card > div:first-child { width: 46px !important; height: 46px !important; border-radius: 15px !important; font-size: 22px !important; }
 #screen-profile .profile-quick > .card > div:nth-child(2) { flex: 0 1 auto !important; width: 100%; }
@@ -13599,17 +13615,37 @@ body.calm-motion .rv-stars > i { animation: none; }
     grid-template-areas:
       "guest  guest"
       "avatar dict"
+      "avatar quick"
       "avatar level"
       "streak stats"
       "streak chart"
       "ach    ach"
-      "quick  quick"
       "hw     hw"
       "invite invite"
       "share  share"
       "logout logout";
   }
   html.km-land #screen-profile:not(.admin-mode) #profile-content > .profile-quick { grid-area: quick; }
+  html.km-land #screen-profile .profile-quick > .card > div:nth-child(2) > div:first-child { font-size: 12.5px !important; }
+  html.km-land #screen-profile .profile-quick > .card > div:nth-child(2) > div:last-child { display: none; }
+}
+/* 640–799px: в половинной колонке плитки были бы по ~70px и длинные слова рвались — плитки и ранг во всю ширину */
+@media (min-width: 640px) and (max-width: 799.98px) {
+  html.km-land #screen-profile:not(.admin-mode) #profile-content:not([style*="none"]) {
+    grid-template-areas:
+      "guest  guest"
+      "avatar dict"
+      "quick  quick"
+      "level  level"
+      "streak stats"
+      "streak chart"
+      "ach    ach"
+      "hw     hw"
+      "invite invite"
+      "share  share"
+      "logout logout";
+  }
+  html.km-land #screen-profile:not(.admin-mode) #profile-content > .pf-dict { align-self: center; }
 }
 html.km-land #profile-month-chip { letter-spacing: .03em; padding-left: 9px; padding-right: 9px; }
 
@@ -13634,6 +13670,8 @@ body.theme-dark #screen-profile .pf-dict > i { background: rgba(255,255,255,.92)
 #screen-profile .profile-quick > .card, #screen-profile .profile-quick > .card.card-press:hover { background: linear-gradient(165deg, color-mix(in srgb, var(--q) 17%, var(--card)) 0%, var(--card) 78%) !important; border-color: color-mix(in srgb, var(--q) 32%, var(--card)) !important; box-shadow: 0 var(--duo-lip) 0 color-mix(in srgb, var(--q) 32%, var(--card)) !important; }
 #screen-profile .profile-quick > .card > div:first-child { width: 52px !important; height: 52px !important; border-radius: 17px !important; font-size: 25px !important; box-shadow: 0 7px 14px -7px color-mix(in srgb, var(--q) 75%, transparent), inset 0 1px 0 rgba(255,255,255,.35) !important; }
 #screen-profile .profile-quick > .card { padding: 16px 8px 14px !important; gap: 10px !important; }
+@media (max-width: 599.98px) { #screen-profile .profile-quick > .card { padding: 16px 3px 14px !important; } #screen-profile .profile-quick { gap: 8px; } }
+@media (max-width: 374.98px) { #screen-profile .profile-quick > .card > div:nth-child(2) > div:first-child { font-size: 11.5px !important; } }
 
 #screen-profile :is(#profile-edit-btn, .profile-plan-chip, .pf-pill) { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; max-width: 100%; padding: 7px 14px; border-radius: 999px; font-family: inherit; font-size: 12.5px; font-weight: 700; line-height: 1.2; cursor: pointer; color: var(--berry); background: var(--card); border: 1.5px solid color-mix(in srgb, var(--coral) 30%, var(--card)); box-shadow: 0 2.5px 0 color-mix(in srgb, var(--coral) 22%, var(--card)); transition: transform 200ms ease-out, box-shadow 200ms ease-out, border-color 200ms ease-out; -webkit-tap-highlight-color: transparent; }
 #screen-profile :is(#profile-edit-btn, .profile-plan-chip, .pf-pill):hover { border-color: color-mix(in srgb, var(--coral) 60%, var(--card)); transform: none; }

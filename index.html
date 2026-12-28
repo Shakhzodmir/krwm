@@ -91,11 +91,11 @@
      вводят анимации из styles.css, поэтому без «мигания»; логотип не трогаем (fanUnfurl). -->
 <style>#intro{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;background:radial-gradient(120% 90% at 50% 35%,#FFFCF8 0%,#FFF4F0 38%,#FBE8EA 78%,#F2D5DA 100%)}#intro>.intro-tagline,#intro>.intro-subline,#intro>.intro-cta{opacity:0}</style>
 
-<link rel="stylesheet" href="styles.css?v=ad9fb49b2f">
+<link rel="stylesheet" href="styles.css?v=774d82c74a">
 
 <!-- Предзагрузка тяжёлого JS: скачивание стартует сразу, параллельно с CSS/шрифтами -->
 <link rel="preload" href="assets/textbook/textbook-data.js?v=1078521831" as="script">
-<link rel="preload" href="app.js?v=60c5751556" as="script">
+<link rel="preload" href="app.js?v=09e478d1bc" as="script">
 </head>
 
 <body>
@@ -977,6 +977,40 @@
         <div id="profile-level-slot" class="profile-student-only" style="margin-top:10px;"></div>
       </div>
 
+      <!-- Мои слова · Слова из уроков · Учёба в Корее — над рангом, чтобы находились сразу (28.12.2026) -->
+      <div class="profile-quick">
+      <!-- My words: opens the full-screen personal dictionary (акцентная карточка) -->
+      <div onclick="switchScreen('words')" class="card card-press profile-words-card profile-student-only" style="margin-top: 22px; display:flex; align-items:center; gap:14px; cursor:pointer; padding:18px 18px;">
+        <div style="width:52px; height:52px; flex-shrink:0; border-radius:16px; background:var(--grad-coral); color:#fff; display:flex; align-items:center; justify-content:center; font-size:24px; box-shadow:0 6px 16px -5px rgba(var(--accent-rgb),.55);">🌸</div>
+        <div style="flex:1; min-width:0;">
+          <div style="font-weight:800; color:var(--berry); font-size:16px;" data-i18n="profile.myWords">Мои слова</div>
+          <div style="font-size:12px; color:var(--soft); margin-top:2px;" id="profile-words-count" data-i18n="profile.myWords.sub">Личный словарик · повторяй и пополняй</div>
+        </div>
+        <i class="fa-solid fa-chevron-right" style="color:var(--coral); font-size:14px;"></i>
+      </div>
+
+      <!-- Слова из уроков: модуль → урок → слова (Учебник убран отсюда — он в разделе «Уроки») -->
+      <div onclick="switchScreen('lessonwords')" class="card card-press profile-student-only" style="margin-top: 14px; display:flex; align-items:center; gap:14px; cursor:pointer; padding:18px 18px;">
+        <div style="width:52px; height:52px; flex-shrink:0; border-radius:16px; background:linear-gradient(140deg,#7BB86A 0%,#3E8B4F 100%); color:#fff; display:flex; align-items:center; justify-content:center; font-size:24px;">🧩</div>
+        <div style="flex:1; min-width:0;">
+          <div style="font-weight:800; color:var(--berry); font-size:16px;" data-i18n="profile.lessonWords">Слова из уроков</div>
+          <div style="font-size:12px; color:var(--soft); margin-top:2px;" data-i18n="profile.lessonWords.sub">Вся лексика по модулям и урокам</div>
+        </div>
+        <i class="fa-solid fa-chevron-right" style="color:var(--coral); font-size:14px;"></i>
+      </div>
+
+      <!-- Советы по учёбе в Корее (видно всем) -->
+      <div onclick="openStudyKr()" class="card card-press" style="margin-top: 14px; display:flex; align-items:center; gap:14px; cursor:pointer; padding:18px 18px;">
+        <div style="width:52px; height:52px; flex-shrink:0; border-radius:16px; background:linear-gradient(140deg,#4E94D6 0%,#2470B4 100%); color:#fff; display:flex; align-items:center; justify-content:center; font-size:24px;">🎓</div>
+        <div style="flex:1; min-width:0;">
+          <div style="font-weight:800; color:var(--berry); font-size:16px;" data-i18n="profile.studyKr">Учёба в Корее</div>
+          <div style="font-size:12px; color:var(--soft); margin-top:2px;" data-i18n="profile.studyKr.sub">Вузы · визы · стипендии · собеседование 면접</div>
+        </div>
+        <i class="fa-solid fa-chevron-right" style="color:var(--coral); font-size:14px;"></i>
+      </div>
+
+      </div><!-- /profile-quick -->
+
       <!-- Level card -->
       <div onclick="showRanksList()" class="card card-padded card-press pf-level profile-student-only" style="margin-bottom:14px; cursor:pointer; background: linear-gradient(135deg, var(--blush), var(--paper));">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
@@ -1035,39 +1069,6 @@
 
       <!-- Weekly XP chart (student only) -->
       <div class="profile-student-only" id="weekly-xp-chart" style="margin-top: 20px;"></div>
-
-      <div class="profile-quick">
-      <!-- My words: opens the full-screen personal dictionary (акцентная карточка) -->
-      <div onclick="switchScreen('words')" class="card card-press profile-words-card profile-student-only" style="margin-top: 22px; display:flex; align-items:center; gap:14px; cursor:pointer; padding:18px 18px;">
-        <div style="width:52px; height:52px; flex-shrink:0; border-radius:16px; background:var(--grad-coral); color:#fff; display:flex; align-items:center; justify-content:center; font-size:24px; box-shadow:0 6px 16px -5px rgba(var(--accent-rgb),.55);">🌸</div>
-        <div style="flex:1; min-width:0;">
-          <div style="font-weight:800; color:var(--berry); font-size:16px;" data-i18n="profile.myWords">Мои слова</div>
-          <div style="font-size:12px; color:var(--soft); margin-top:2px;" id="profile-words-count" data-i18n="profile.myWords.sub">Личный словарик · повторяй и пополняй</div>
-        </div>
-        <i class="fa-solid fa-chevron-right" style="color:var(--coral); font-size:14px;"></i>
-      </div>
-
-      <!-- Слова из уроков: модуль → урок → слова (Учебник убран отсюда — он в разделе «Уроки») -->
-      <div onclick="switchScreen('lessonwords')" class="card card-press profile-student-only" style="margin-top: 14px; display:flex; align-items:center; gap:14px; cursor:pointer; padding:18px 18px;">
-        <div style="width:52px; height:52px; flex-shrink:0; border-radius:16px; background:linear-gradient(140deg,#7BB86A 0%,#3E8B4F 100%); color:#fff; display:flex; align-items:center; justify-content:center; font-size:24px;">🧩</div>
-        <div style="flex:1; min-width:0;">
-          <div style="font-weight:800; color:var(--berry); font-size:16px;" data-i18n="profile.lessonWords">Слова из уроков</div>
-          <div style="font-size:12px; color:var(--soft); margin-top:2px;" data-i18n="profile.lessonWords.sub">Вся лексика по модулям и урокам</div>
-        </div>
-        <i class="fa-solid fa-chevron-right" style="color:var(--coral); font-size:14px;"></i>
-      </div>
-
-      <!-- Советы по учёбе в Корее (видно всем) -->
-      <div onclick="openStudyKr()" class="card card-press" style="margin-top: 14px; display:flex; align-items:center; gap:14px; cursor:pointer; padding:18px 18px;">
-        <div style="width:52px; height:52px; flex-shrink:0; border-radius:16px; background:linear-gradient(140deg,#4E94D6 0%,#2470B4 100%); color:#fff; display:flex; align-items:center; justify-content:center; font-size:24px;">🎓</div>
-        <div style="flex:1; min-width:0;">
-          <div style="font-weight:800; color:var(--berry); font-size:16px;" data-i18n="profile.studyKr">Учёба в Корее</div>
-          <div style="font-size:12px; color:var(--soft); margin-top:2px;" data-i18n="profile.studyKr.sub">Вузы · визы · стипендии · собеседование 면접</div>
-        </div>
-        <i class="fa-solid fa-chevron-right" style="color:var(--coral); font-size:14px;"></i>
-      </div>
-
-      </div><!-- /profile-quick -->
 
       <!-- Homework (student only) -->
       <div class="profile-student-only" style="margin-top: 22px;">
@@ -1358,10 +1359,10 @@
 <script>window.KM_V = {"assets/topik/exams-data.js":"41b7118c4c","assets/i18n/dc-en.js":"550107205e","assets/i18n/dc-uz.js":"2b43693d06","assets/i18n/dc-kk.js":"d4dd663aee"};</script>
 <script src="assets/textbook/textbook-data.js?v=1078521831"></script>
 <script src="assets/komdori/komdori.js?v=e233334a8b"></script>
-<script src="assets/i18n/ui.js?v=cdedb99250"></script>
-<script src="assets/i18n/ui-kk.js?v=2dc80797cb"></script>
+<script src="assets/i18n/ui.js?v=4dbd766850"></script>
+<script src="assets/i18n/ui-kk.js?v=95c90775de"></script>
 <script src="assets/data/reference.js?v=a3533af040"></script>
-<script src="app.js?v=60c5751556"></script>
+<script src="app.js?v=09e478d1bc"></script>
 
 </body>
 </html>
