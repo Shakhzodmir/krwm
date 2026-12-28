@@ -13928,3 +13928,15 @@ html.km-land #onboard .ob-body[style]:has(> .ob-art) > .ob-res { grid-column: 1;
 html.km-land #onboard .ob-body[style]:has(> .ob-art) > .ob-start { padding: 14px; }
 html.km-land #onboard .ob-res-steps { margin-top: 10px; }
 html.km-land #onboard .ob-body[style]:has(> .ob-art) > .ob-rev { grid-column: 2; }
+
+/* ── Админка: «войти заново» и смена пароля (28.12.2026) ── */
+.adm-lost { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 14px; margin-bottom:14px; border-radius:16px; background:var(--bad-bg); border:1px solid var(--bad-line); }
+.adm-lost-tx { flex:1 1 200px; min-width:0; font-size:12.5px; line-height:1.5; color:var(--ink); }
+.adm-lost-tx b { display:block; font-size:14px; color:var(--bad-ink); }
+.adm-pass-head { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+.adm-pass-head > span { font-size:22px; }
+.adm-pass-head .display { font-size:19px; color:var(--berry); }
+.adm-pass-p { margin:0 0 12px; font-size:13px; line-height:1.5; color:var(--ink); }
+.adm-pass-l { display:block; margin-bottom:5px; font-size:12px; font-weight:600; color:var(--soft); }
+.adm-pass-err { min-height:18px; margin-bottom:8px; font-size:12.5px; line-height:1.4; color:var(--bad-ink); }
+.adm-pass-go { margin-bottom:8px; }

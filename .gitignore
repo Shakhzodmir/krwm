@@ -32,6 +32,7 @@ database.rules.json
 database.rules.interim.json
 database.rules.interim2.json
 database.rules.interim3.json
+database.rules.interim4.json
 firebase.json
 .firebaserc
 serverless/

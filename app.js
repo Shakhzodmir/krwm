@@ -5207,7 +5207,7 @@
   // Версия сборки: держать ВРУЧНУЮ синхронной с ?v= в index.html при каждом деплое
   // (те же 3 места — stylesheet/preload/script). Используется тихим автообновлением
   // ниже — сама загрузка кода по-прежнему идёт через ?v=.
-  const APP_VERSION = '20261224a';
+  const APP_VERSION = '20261228a';
   // Версия отдельного файла = отпечаток его содержимого из index.html (window.KM_V, ставит
   // docs/perf/version.js). Файл не менялся — адрес тот же, браузер берёт его из кэша, а не
   // перекачивает после каждого обновления сайта. Нет отпечатка — версия сайта, как раньше.
@@ -12700,6 +12700,7 @@
       ...(u ? [
         row('✏️', t('set.editProfile'), t('set.editProfile.sub'), chev, "document.getElementById('settings-modal')?.remove(); showEditProfile()")
       ] : []),
+      ...(isAdm ? [row('🔐', t('adm.pw.title'), t('adm.pw.sub'), chev, "document.getElementById('settings-modal')?.remove(); openAdminPassModal()")] : []),
       blockedHtml,
       // Самостоятельное удаление аккаунта — требование Google Play и App Store.
       // Только для вошедших учениц: у гостя аккаунта нет, админ себя не удаляет.
@@ -12835,7 +12836,7 @@
         const fresh = Object.values(_feedbackCache).filter(f => f && !f.done).length;
         badge.textContent = fresh || '';
       }
-    });
+    }, e => { _feedbackRefOn = false; console.warn('feedback:', (e && e.code) || e); });
   }
   function renderAdminInbox() {
     ensureFeedbackListener();
@@ -39246,45 +39247,16 @@
   }
 
   // ── Hardcoded admins (только эти 2 могут попасть в админ-панель) ──
-  // Local seed — kept as a fallback if Firebase is unreachable. Once the cloud
-  // copy at shared/admins is populated, getAdminsList() returns that instead.
-  // Пароли админов хранятся ТОЛЬКО как SHA-256 хеш — открытого текста в коде/Firebase нет.
-  // Сменить пароль: вычислить новый хеш и заменить passHash (например в Node: crypto.createHash('sha256').update('новый').digest('hex')).
+  // Паролей и их хешей в коде НЕТ (28.12.2026): пароль проверяет только сервер Firebase Auth,
+  // права даёт правило базы по почте в токене (database.rules.interim4.json). Сменить пароль —
+  // Настройки → Аккаунт → «Сменить пароль» под этим же аккаунтом (openAdminPassModal).
   const ADMINS = [
-    { name: 'madina',  passHash: 'cad46c0e18a7736adf9d7443327c34656cc159117a3f74740a29fffdfd0673ac', email: 'madina@madie.local' },
-    { name: 'madina2', passHash: 'cad46c0e18a7736adf9d7443327c34656cc159117a3f74740a29fffdfd0673ac', email: 'madina2@madie.local' }
+    { name: 'madina',  email: 'madina@madie.local' },
+    { name: 'madina2', email: 'madina2@madie.local' }
   ];
-  // SHA-256 → hex (Web Crypto; работает в защищённом контексте https/localhost)
-  async function sha256Hex(str) {
-    try {
-      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str)));
-      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-    } catch (e) { return null; }
-  }
-  let _cloudAdmins = null; // populated when shared/admins listener fires
-  function getAdminsList() {
-    if (_cloudAdmins && typeof _cloudAdmins === 'object') {
-      return Object.values(_cloudAdmins).filter(a => a && a.name && (a.passHash || a.password));
-    }
-    return ADMINS;
-  }
+  function getAdminsList() { return ADMINS; }
   function getReservedNames() {
     return getAdminsList().map(a => (a.name || '').toLowerCase());
-  }
-  function attachAdminsListener() {
-    if (typeof _db === 'undefined') return;
-    _db.ref('shared/admins').on('value', snap => {
-      const v = snap.val();
-      if (v === null || v === undefined) {
-        // First run on this DB — seed with the local list so it stays editable in Firebase console
-        const seed = {};
-        ADMINS.forEach(a => { seed[a.name.toLowerCase()] = a; });
-        _db.ref('shared/admins').set(seed).catch(e => console.warn('seed admins failed', e));
-        _cloudAdmins = seed;
-      } else {
-        _cloudAdmins = v;
-      }
-    });
   }
   // Backwards compat — RESERVED_NAMES used elsewhere; keep it as a live getter
   const RESERVED_NAMES = new Proxy([], {
@@ -39448,7 +39420,137 @@
   function ensureAdminAccess() {
     const u = Store.get('user');
     if (!u || !u.isAdmin) { toast(t('ui.287')); return false; }
+    // Без входа на сервере правка не сохранится — не даём её начать, просим войти
+    if (_adminSessionLost()) { openAdminRelogin(); return false; }
     return true;
+  }
+  // ── Сеанс админа на сервере (28.12.2026) ──
+  // Права даёт только живой вход Firebase под почтой админа. Пароль сменили на другом
+  // устройстве или вход устарел → локальный флаг isAdmin остаётся, но база не пустит:
+  // показываем плашку в панели и окно пароля вместо вечной «загрузки».
+  let _fbAuthKnown = false;        // onAuthStateChanged уже ответил (до этого не судим)
+  function _adminSessionLost() {
+    const u = Store.get('user');
+    if (!u || !u.isAdmin || !_fbAuthKnown || _adminAuthPending || typeof _auth === 'undefined') return false;
+    const cu = _auth.currentUser;
+    return !(cu && (cu.email || '').toLowerCase() === (u.email || '').toLowerCase());
+  }
+  function _adminAuthErr(e) {
+    const c = (e && e.code) || '';
+    if (c === 'auth/too-many-requests') return t('ui.469');
+    if (c === 'auth/network-request-failed') return t('ui.470');
+    if (c === 'auth/wrong-password' || c === 'auth/invalid-credential' || c === 'auth/invalid-login-credentials' || c === 'auth/user-not-found') return t('ui.463');
+    return t('ui.471') + (c || (e && e.message) || '');
+  }
+  function _adminLostHtml() {
+    if (!_adminSessionLost()) return '';
+    return `<div class="adm-lost" role="alert">
+        <div class="adm-lost-tx"><b>${t('adm.lost.t')}</b><span>${t('adm.lost.p')}</span></div>
+        <button type="button" class="btn btn-primary" onclick="openAdminRelogin()">${t('adm.lost.btn')}</button>
+      </div>`;
+  }
+  // Вход снова есть: перерисовка панели заново подпишет слушатели, снятые отказом базы
+  function _adminSessionBack() {
+    document.getElementById('adm-relogin')?.remove();
+    try { if (adminCurrentTab) renderProfileAdminPanel(adminCurrentTab); } catch (e) { console.warn('admin panel', e); }
+  }
+  function _adminPassField(id, label, auto) {
+    return `<label class="adm-pass-l" for="${id}">${label}</label>
+        <div class="pass-wrap" style="margin-bottom:10px;">
+          <input id="${id}" class="input" type="password" autocomplete="${auto}" maxlength="128">
+          <button type="button" class="pass-toggle" onclick="togglePass(this)" aria-label="${t('auth.showPw')}" tabindex="-1"><i class="fa-solid fa-eye"></i></button>
+        </div>`;
+  }
+  function _adminModal(id, ico, title, inner) {
+    document.getElementById(id)?.remove();
+    const m = document.createElement('div');
+    m.className = 'modal-bg modal-center';
+    m.id = id;
+    m.onclick = e => { if (e.target === m) m.remove(); };
+    m.innerHTML = `
+      <div class="modal-card" style="max-width:400px;" role="dialog" aria-modal="true" aria-label="${title}">
+        <div class="adm-pass-head"><span>${ico}</span><div class="display">${title}</div></div>
+        ${inner}
+        <div class="adm-pass-err" role="alert"></div>
+        <button type="button" class="btn btn-ghost btn-block" onclick="this.closest('.modal-bg').remove()">${t('delacc.cancel')}</button>
+      </div>`;
+    // ошибка — под полями, кнопка отмены — последней
+    const err = m.querySelector('.adm-pass-err'), go = m.querySelector('.adm-pass-go');
+    go.before(err);
+    m.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); go.click(); } });
+    document.body.appendChild(m);
+    setTimeout(() => { try { m.querySelector('input').focus(); } catch (_) {} }, 60);
+    return m;
+  }
+  function _adminModalErr(m, text) { const el = m.querySelector('.adm-pass-err'); if (el) el.textContent = text || ''; }
+  function openAdminRelogin() {
+    const u = Store.get('user');
+    if (!u || !u.isAdmin || document.getElementById('adm-relogin')) return;
+    _adminModal('adm-relogin', '🔑', t('adm.lost.t'), `
+        <p class="adm-pass-p">${t('adm.lost.p')}</p>
+        ${_adminPassField('adm-re-pass', t('adm.pw.forAcc', { name: escHtml(u.name || '') }), 'current-password')}
+        <button type="button" class="btn btn-primary btn-block adm-pass-go" onclick="adminReloginGo(this)">${t('adm.lost.btn')}</button>`);
+  }
+  async function adminReloginGo(btn) {
+    const m = document.getElementById('adm-relogin'); const u = Store.get('user');
+    if (!m || !u || !u.isAdmin || btn.disabled) return;
+    const pass = document.getElementById('adm-re-pass').value || '';
+    if (!pass) { _adminModalErr(m, t('ui.462')); return; }
+    btn.disabled = true; _adminModalErr(m, ''); _adminAuthPending = true;
+    let done = false;
+    try { await _auth.signInWithEmailAndPassword(u.email, pass); done = true; }
+    catch (e) { console.warn('admin relogin:', (e && e.code) || e); _adminModalErr(m, _adminAuthErr(e)); }
+    _adminAuthPending = false; btn.disabled = false;
+    if (done) { _adminSessionBack(); toast(t('ui.464', { name: u.name || '' }), 'var(--sage)'); }
+  }
+  const ADMIN_PASS_MIN = 10;
+  function openAdminPassModal() {
+    const u = Store.get('user');
+    if (!u || !u.isAdmin) return;
+    _adminModal('adm-pass', '🔐', t('adm.pw.title'), `
+        <p class="adm-pass-p">${t('adm.pw.p', { name: escHtml(u.name || '') })}</p>
+        ${_adminPassField('adm-pw-cur', t('adm.pw.cur'), 'current-password')}
+        ${_adminPassField('adm-pw-new', t('adm.pw.new', { n: ADMIN_PASS_MIN }), 'new-password')}
+        ${_adminPassField('adm-pw-rep', t('adm.pw.rep'), 'new-password')}
+        <button type="button" class="btn btn-primary btn-block adm-pass-go" onclick="adminPassGo(this)">${t('adm.pw.btn')}</button>`);
+  }
+  // Что не так с новым паролем ('' — всё хорошо)
+  function _adminPassProblem(cur, p1, p2) {
+    if (!cur) return t('adm.pw.needCur');
+    if (p1.length < ADMIN_PASS_MIN) return t('adm.pw.short', { n: ADMIN_PASS_MIN });
+    if (p1 === cur) return t('adm.pw.same');
+    if (/madin|madie|korean|password|qwerty|12345/i.test(p1) || new Set(p1).size < 5) return t('adm.pw.simple');
+    if (p1 !== p2) return t('adm.pw.diff');
+    return '';
+  }
+  async function adminPassGo(btn) {
+    const m = document.getElementById('adm-pass'); const u = Store.get('user');
+    if (!m || !u || !u.isAdmin || btn.disabled) return;
+    const v = id => document.getElementById(id).value || '';
+    const cur = v('adm-pw-cur'), p1 = v('adm-pw-new');
+    const bad = _adminPassProblem(cur, p1, v('adm-pw-rep'));
+    if (bad) { _adminModalErr(m, bad); return; }
+    btn.disabled = true; btn.textContent = t('adm.pw.wait'); _adminModalErr(m, ''); _adminAuthPending = true;
+    let done = false;
+    try {
+      // Вход со старым паролем — и проверка, что меняет хозяйка, и свежий сеанс для updatePassword
+      const cred = await _auth.signInWithEmailAndPassword(u.email, cur);
+      await cred.user.updatePassword(p1);
+      done = true;
+    } catch (e) {
+      const c = (e && e.code) || '';
+      console.warn('admin password:', c || e);
+      _adminModalErr(m, c === 'auth/weak-password' || c === 'auth/password-does-not-meet-requirements' ? t('adm.pw.simple') : _adminAuthErr(e));
+    }
+    _adminAuthPending = false; btn.disabled = false; btn.textContent = t('adm.pw.btn');
+    if (!done) return;
+    _adminSessionBack();
+    const other = ADMINS.filter(a => a.email !== (u.email || '').toLowerCase()).map(a => a.name).join(', ');
+    m.querySelector('.modal-card').innerHTML = `
+        <div class="adm-pass-head"><span>✅</span><div class="display">${t('adm.pw.done')}</div></div>
+        <p class="adm-pass-p">${t('adm.pw.done1', { name: escHtml(u.name || '') })}</p>
+        <p class="adm-pass-p"><b>${t('adm.pw.done2', { name: escHtml(other) })}</b></p>
+        <button type="button" class="btn btn-primary btn-block" onclick="this.closest('.modal-bg').remove()">${t('adm.pw.ok')}</button>`;
   }
   function isAdmin() { const u = Store.get('user'); return !!(u && u.isAdmin); }
   function escAttrSafe(s) { return String(s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
@@ -40048,7 +40150,7 @@
     ensureFeedbackListener(); // бейдж непрочитанных писем на карточке «Письма»
 
     if (tab === 'hub') {
-      slot.innerHTML = renderAdminHub();
+      slot.innerHTML = _adminLostHtml() + renderAdminHub();
     } else {
       let body = '';
       if (tab === 'flashcards') body = renderAdminFlashcards();
@@ -40067,6 +40169,7 @@
           <button onclick="renderProfileAdminPanel('hub')" class="chat-back-btn" aria-label="${t('ui.308')}" title="${t('ui.308')}"><i class="fa-solid fa-arrow-left"></i></button>
           <div class="display" style="font-size:19px; color:var(--berry);">${ADMIN_TAB_LABELS[tab] || ''}</div>
         </div>
+        ${_adminLostHtml()}
         ${body}
       `;
     }
@@ -41352,7 +41455,7 @@
     Store.set('adminJournalLocal', _jrnCache);
     if (typeof _db !== 'undefined') {
       _db.ref('shared/adminJournal/' + path).set(val === undefined ? null : val)
-        .catch(e => console.warn('journal write failed:', e));
+        .catch(e => { console.warn('journal write failed:', e); if (_adminSessionLost()) openAdminRelogin(); });
     }
   }
   function _jrnEnsureData() {
@@ -41374,7 +41477,7 @@
           if (!changed) return;
         }
         if (adminCurrentTab === 'journal') renderProfileAdminPanel('journal');
-      });
+      }, e => { _jrnListening = false; console.warn('journal:', (e && e.code) || e); });
       return;
     }
     if (typeof _db === 'undefined') {
@@ -42773,6 +42876,7 @@
   // Защита от двойного тапа по «Войти»/«Зарегистрироваться»: на медленной сети
   // повторный клик до ответа Firebase давал второй запрос и путающий тост об ошибке.
   let _authBusy = false;
+  let _adminAuthPending = false; // идёт вход админа — onAuthStateChanged не вмешивается
   async function loginUser(forceName) {
     if (forceName) {
       setActiveUser({ name: forceName, guest: true });
@@ -42791,38 +42895,23 @@
       (a.email || '').toLowerCase() === name.toLowerCase()
     );
     if (admin) {
-      // passHash — основной путь (хеш); admin.password — совместимость со старыми облачными записями
-      const ok = admin.passHash ? ((await sha256Hex(pass)) === admin.passHash) : (pass === admin.password);
-      if (!ok) { toast(t('ui.463')); return; }
+      // Пароль проверяет сервер. Локальный сеанс админа — только ПОСЛЕ успешного входа;
+      // _adminAuthPending не даёт onAuthStateChanged записать Мади обычной ученицей.
       const display = admin.name.charAt(0).toUpperCase() + admin.name.slice(1);
-      // Локальный сеанс — ДО Firebase-входа: onAuthStateChanged скипает админов по
-      // local.isAdmin, иначе он успеет записать Мади как обычную ученицу (гонка).
-      setActiveUser({ name: display, email: admin.email, isAdmin: true });
-      // Правила БД (interim-2) пускают чтения только с auth != null — поэтому админу
-      // нужна НАСТОЯЩАЯ Firebase-сессия. Аккаунт создаётся при первом входе с тем же
-      // паролем (хеш уже сверен выше); дальше сессия персистится сама.
       _authBusy = true;
+      _adminAuthPending = true;
       try {
-        try {
-          await _auth.signInWithEmailAndPassword(admin.email, pass);
-        } catch (e) {
-          const c = (e && e.code) || '';
-          // Новые SDK прячут «нет такого юзера» за invalid-credential (анти-энумерация),
-          // поэтому на ЛЮБУЮ ошибку входа пробуем создать аккаунт: занят → пароль иной.
-          if (c === 'auth/user-not-found' || c === 'auth/invalid-credential' ||
-              c === 'auth/invalid-login-credentials' || c === 'auth/wrong-password') {
-            await _auth.createUserWithEmailAndPassword(admin.email, pass);
-          } else { throw e; }
-        }
+        await _auth.signInWithEmailAndPassword(admin.email, pass);
+        setActiveUser({ name: display, email: admin.email, isAdmin: true });
+        _adminSessionBack();
+        toast(t('ui.464',{name: display}), 'var(--sage)');
       } catch (e) {
-        const c = (e && e.code) || '';
-        console.warn('admin firebase auth:', c || e);
-        if (c === 'auth/email-already-in-use') toast(t('adm.authMismatch'), 'var(--berry)');
-        else toast(t('adm.authOffline'), 'var(--berry)');
+        console.warn('admin sign-in:', (e && e.code) || e);
+        toast(_adminAuthErr(e), 'var(--berry)');
       } finally {
         _authBusy = false;
+        _adminAuthPending = false;
       }
-      toast(t('ui.464',{name: display}), 'var(--sage)');
       return;
     }
     // 2. Firebase Auth login (email + password)
@@ -49921,8 +50010,6 @@
   initFirebaseSync();
   // Subscribe to feed-wide likes & comments (shared across users)
   attachFeedListeners();
-  // Subscribe to the admins list (so login can match against the cloud copy)
-  attachAdminsListener();
   // Now load per-user state (from current user's namespace, or guest if no login)
   loadUserData();
   // Subscribe to cloud updates for this user
@@ -50018,14 +50105,24 @@
   _auth.onAuthStateChanged(fbUser => {
     // Идёт вход через Google: итог (новый/старый аккаунт, запрет для админки) решает
     // loginWithGoogle — иначе слушатель успел бы открыть аккаунт раньше проверок.
-    if (_googleAuthPending) return;
+    _fbAuthKnown = true;
+    if (_googleAuthPending || _adminAuthPending) return;
     const local = Store.get('user');
-    // Админ: локальный сеанс не трогаем, но с правил interim-2 чтения БД требуют
-    // auth — без Firebase-сессии админке нужен перелогин (создаст/обновит сессию).
+    // Вход админа без локального сеанса (очищен браузером): восстанавливаем его как админа,
+    // а не как ученицу user_madina@…; под чужим локальным аккаунтом ничего не трогаем.
+    const adm = fbUser && ADMINS.find(a => a.email === (fbUser.email || '').toLowerCase());
+    if (adm && !(local && local.isAdmin)) {
+      if (!local) setActiveUser({ name: adm.name.charAt(0).toUpperCase() + adm.name.slice(1), email: adm.email, isAdmin: true });
+      return;
+    }
+    // Админ: локальный сеанс не трогаем; входа на сервере нет или он чужой — плашка и окно пароля
     if (local && local.isAdmin) {
-      if (!fbUser && !window._authReloginHinted) {
-        window._authReloginHinted = true;
-        setTimeout(() => { try { toast(t('auth.sessionLost'), 'var(--berry)'); } catch (_) {} }, 2500);
+      if (_adminSessionLost()) {
+        try { renderProfileAdminPanel(adminCurrentTab); } catch (_) {}
+        if (!window._authReloginHinted) { window._authReloginHinted = true; setTimeout(() => { if (_adminSessionLost()) openAdminRelogin(); }, 1200); }
+      } else {
+        window._authReloginHinted = false;
+        if (document.querySelector('.adm-lost, #adm-relogin')) _adminSessionBack();
       }
       return;
     }
