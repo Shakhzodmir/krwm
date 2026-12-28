@@ -1197,29 +1197,160 @@
     UStore.set('myWords', list);
     renderSavedWords();
   }
-  // Слияние словарика при облачной синхронизации = union по корейскому слову (ko).
-  // Словарик раньше не уезжал в облако, поэтому на разных устройствах у ученицы
-  // РАЗНЫЕ наборы — объединяем оба, ничего не теряя, с добором пустых полей
-  // (ru/translit/emoji/type) из той копии, где они заполнены. Локальные идут первыми,
-  // сохраняя их порядок/новизну. Вынесено отдельно, чтобы можно было проверить тестом.
+  // Слияние словарика при облачной синхронизации = union по корейскому слову (ko): на разных
+  // устройствах бывают РАЗНЫЕ наборы — объединяем, ничего не теряя, с добором пустых полей.
+  // Итог НЕ зависит от того, какая копия «своя»: порядок — по времени, спор за перевод решает
+  // метка правки ed, затем ts. Раньше «своя» копия всегда побеждала, и два открытых устройства
+  // бесконечно переписывали словарик друг за другом (проверка: docs/mywords/merge.js).
+  function _wordBetter(a, b) {
+    const d = ((a.ed || 0) - (b.ed || 0)) || ((a.ts || 0) - (b.ts || 0));
+    if (d) return d > 0;
+    return [a.ru, a.translit, a.emoji, a.source].join('|') >= [b.ru, b.translit, b.emoji, b.source].join('|');
+  }
   function _mergeMyWords(localList, cloudVal) {
     const cloudList = Array.isArray(cloudVal) ? cloudVal : Object.values(cloudVal || {});
-    const byKo = {}, order = [];
+    const byKo = new Map();
     const absorb = (w) => {
       if (!w || !w.ko) return;
-      const cur = byKo[w.ko];
-      if (!cur) { byKo[w.ko] = { ...w }; order.push(w.ko); return; }
-      if (!cur.ru && w.ru) cur.ru = w.ru;
-      if (!cur.translit && w.translit) cur.translit = w.translit;
-      if ((!cur.emoji || cur.emoji === '🌸') && w.emoji && w.emoji !== '🌸') cur.emoji = w.emoji;
-      if (w.type && cur.type !== 'grammar' && cur.type !== 'phrase') cur.type = w.type;
-      if (!cur.source && w.source) cur.source = w.source;
-      if (!cur.ts && w.ts) cur.ts = w.ts;
+      const cur = byKo.get(w.ko);
+      if (!cur) { byKo.set(w.ko, { ...w }); return; }
+      const best = _wordBetter(cur, w) ? cur : w, rest = best === cur ? w : cur;
+      const r = { ...best };
+      if (!r.ru && rest.ru) r.ru = rest.ru;
+      if (!r.translit && rest.translit) r.translit = rest.translit;
+      if ((!r.emoji || r.emoji === '🌸') && rest.emoji && rest.emoji !== '🌸') r.emoji = rest.emoji;
+      if ((!r.type || r.type === 'word') && rest.type) r.type = rest.type;
+      if (!r.source && rest.source) r.source = rest.source;
+      byKo.set(w.ko, r);
     };
     (Array.isArray(localList) ? localList : []).forEach(absorb);
     cloudList.forEach(absorb);
-    return order.map(ko => byKo[ko]);
+    return [...byKo.values()].sort((a, b) => ((b.ts || 0) - (a.ts || 0)) || (a.ko < b.ko ? -1 : 1));   // новые сверху
   }
+  // Содержимое словарика одной строкой — без учёта порядка слов и полей (база хранит поля по алфавиту)
+  function _myWordsSig(list) {
+    return JSON.stringify((list || []).filter(w => w && w.ko).map(w => Object.keys(w).sort().filter(k => w[k] != null && w[k] !== '').map(k => [k, w[k]])).sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+  }
+  let _myWordsPushed = '';   // что уже отправляли после слияния: второй раз то же самое не шлём (на другом устройстве может быть старая версия)
+
+  // ── Своё слово: ученица сама вписывает корейское слово и перевод ──
+  const OWN_KO_MAX = 60, OWN_RU_MAX = 100;
+  const _HAN = /[가-힣ㄱ-ㅎㅏ-ㅣ]/;
+  function _ownClean(v, max) { return String(v || '').normalize('NFC').replace(/[<>\u0000-\u001F\u200B-\u200F\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim(); }
+  // Перевод из наших уроков и словарных наборов: ko → русский оригинал (подсказка бесплатна и работает без сети)
+  let _ownIdx = null;
+  function _ownKnownRu(ko) {
+    if (!_ownIdx) {
+      const m = new Map(), key = k => String(k || '').replace(/[?!.,~]+$/, '').trim();
+      const add = (k, ru) => { const kk = key(k), r = _gameGloss(ru); if (kk && r && !m.has(kk)) m.set(kk, r === ru ? ru : r); };
+      try { Object.keys(LESSON_MODULES).forEach(mid => (LESSON_MODULES[mid].lessons || []).forEach(l => (l.vocab || []).forEach(w => { if (w) add(w.ko, w.ru); }))); } catch (_) {}
+      try { SELFSTUDY.forEach(sec => { if (!sec.custom && sec.game !== false) ssGroups(sec).forEach(g => (g.words || []).forEach(r => add(r[0], r[1]))); }); } catch (_) {}
+      try { [TOPIK_VOCAB_THEMES, TOPIK2_VOCAB_THEMES].forEach(arr => arr.forEach(g => g.words.forEach(r => add(r[0], r[1])))); } catch (_) {}
+      try { LEGACY_WORDS.forEach(w => add(w.ko, w.ru)); } catch (_) {}
+      _ownIdx = m;
+    }
+    return _ownIdx.get(String(ko || '').replace(/[?!.,~]+$/, '').trim()) || '';
+  }
+  // Карандаш — у слов, которые вписала сама ученица, и у слов без перевода
+  function _wordEditable(w) { return !w.ru || !!w.ed || ['own', 'hangul', 'manual'].includes(w.source); }
+  function openOwnWord(ko) {
+    document.getElementById('own-word')?.remove();
+    const w = ko ? getMyWords().find(x => x.ko === ko) : null;
+    const title = t(w ? 'own.edit' : 'own.title');
+    const m = document.createElement('div');
+    m.className = 'modal-bg modal-center'; m.id = 'own-word';
+    m.dataset.orig = w ? w.ko : '';
+    m.onclick = e => { if (e.target === m) m.remove(); };
+    m.innerHTML = `
+      <div class="modal-card own-card" role="dialog" aria-modal="true" aria-label="${title}">
+        <div class="own-head"><span aria-hidden="true">✏️</span><div class="display">${title}</div></div>
+        <div class="own-ok" role="status" hidden></div>
+        <label class="own-l" for="own-ko">${t('own.ko')}</label>
+        <input id="own-ko" class="input" lang="ko" maxlength="${OWN_KO_MAX}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t('own.koPh')}" value="${w ? escHtml(w.ko) : ''}" oninput="ownWordInput()">
+        <div class="own-read"><button type="button" class="chat-back-btn" onclick="ownWordPlay(this)" aria-label="${t('ui.537')}"><i class="fa-solid fa-volume-up"></i></button><span id="own-read-tx"></span></div>
+        <label class="own-l" for="own-ru">${t('own.tr')}</label>
+        <input id="own-ru" class="input" maxlength="${OWN_RU_MAX}" autocomplete="off" placeholder="${t('own.trPh')}" value="${w ? escHtml(wGloss(w)) : ''}">
+        <div id="own-tip"></div>
+        <div class="own-err" role="alert"></div>
+        <button type="button" class="btn btn-primary btn-block" onclick="ownWordSave()">${t('own.save')}</button>
+        <button type="button" class="own-ask" onclick="ownWordAsk()">${t('own.ask')}</button>
+        <button type="button" class="btn btn-ghost btn-block" onclick="this.closest('.modal-bg').remove()">${t('own.close')}</button>
+      </div>`;
+    m.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.target.tagName !== 'INPUT') return;   // Enter посреди набора слога — не «Сохранить»
+      e.preventDefault();
+      const ru = document.getElementById('own-ru');
+      if (e.target.id === 'own-ko' && !ru.value.trim()) ru.focus(); else ownWordSave();
+    });
+    document.body.appendChild(m);
+    ownWordInput();
+    setTimeout(() => { try { document.getElementById(w ? 'own-ru' : 'own-ko').focus(); } catch (_) {} }, 60);
+  }
+  function _ownVals() {
+    let ko = _ownClean(document.getElementById('own-ko')?.value, OWN_KO_MAX), ru = _ownClean(document.getElementById('own-ru')?.value, OWN_RU_MAX);
+    if (ko && ru && !_HAN.test(ko) && _HAN.test(ru)) [ko, ru] = [ru, ko];   // поля перепутаны местами
+    return { ko, ru };
+  }
+  function _ownMsg(err, ok) {
+    const m = document.getElementById('own-word'); if (!m) return;
+    m.querySelector('.own-err').textContent = err || '';
+    const o = m.querySelector('.own-ok'); o.textContent = ok || ''; o.hidden = !ok;
+  }
+  function ownWordInput() {
+    const m = document.getElementById('own-word'); if (!m) return;
+    const ko = _ownClean(document.getElementById('own-ko').value, OWN_KO_MAX), has = /[가-힣]/.test(ko);
+    m.querySelector('.own-read').classList.toggle('on', has);
+    document.getElementById('own-read-tx').textContent = has ? t('own.read', { x: '[' + koTr(ko, '') + ']' }) : '';
+    if (ko) _ownMsg('');
+    const tip = document.getElementById('own-tip');
+    const mine = ko && ko !== m.dataset.orig ? getMyWords().find(x => x.ko === ko && x.ru) : null;
+    const known = ko && !mine && !m.dataset.orig ? _ownKnownRu(ko) : '';
+    const g = known ? wGloss({ ko, ru: known }) : '';
+    tip.innerHTML = mine ? `<div class="own-note">${t('own.exists', { x: escHtml(wGloss(mine)) })}</div>`
+      : g ? `<button type="button" class="own-chip" onclick="ownWordTip()">💡 ${t('own.tip', { x: '<b>' + escHtml(g) + '</b>' })}</button>` : '';
+    tip.dataset.v = g;
+  }
+  function ownWordTip() {
+    const i = document.getElementById('own-ru'), v = document.getElementById('own-tip').dataset.v;
+    if (i && v) { i.value = v; i.focus(); }
+  }
+  function ownWordPlay(btn) {
+    const ko = _ownClean(document.getElementById('own-ko')?.value, OWN_KO_MAX);
+    if (/[가-힣]/.test(ko)) playSyllable(ko, btn);
+  }
+  // «Спроси словарь»: слово уже вписано в поле, запрос ученица отправляет сама (бесплатных — 3 в день)
+  function ownWordAsk() {
+    const { ko, ru } = _ownVals();
+    document.getElementById('own-word')?.remove();
+    switchScreen('dict');
+    const q = document.getElementById('dict-q');
+    if (q) { q.value = ko || ru; q.focus(); }
+  }
+  function ownWordSave() {
+    const m = document.getElementById('own-word'); if (!m) return;
+    const { ko, ru } = _ownVals(), orig = m.dataset.orig;
+    const koI = document.getElementById('own-ko'), ruI = document.getElementById('own-ru');
+    if (!ko || !_HAN.test(ko)) { _ownMsg(t('own.needKo')); koI.focus(); return; }
+    if (!ru) { _ownMsg(t('own.needTr')); ruI.focus(); return; }
+    const canon = _canonRu(ko, ru), list = getMyWords(), now = Date.now();
+    const cur = list.find(x => x.ko === ko), old = orig ? list.find(x => x.ko === orig) : null;
+    if (cur) {
+      if (cur.ru !== canon && ru !== wGloss(cur)) { cur.ru = canon; cur.ed = now; }
+      if (!cur.translit) cur.translit = krCyr(ko);
+      if (old && old !== cur) list.splice(list.indexOf(old), 1);
+      UStore.set('myWords', list);
+    } else if (old) {
+      Object.assign(old, { ko, ru: canon, translit: krCyr(ko), type: classifyWordType(ko), ed: now });   // исправили опечатку в самом слове
+      UStore.set('myWords', list);
+    } else saveMyWord(ko, canon, krCyr(ko), '🌸', 'own');
+    if (orig) { _wordsSelected.delete(orig); m.remove(); renderSavedWords(); toast(t('own.changed', { ko: escHtml(ko) }), 'var(--sage)'); return; }
+    _wordsQuery = ''; _wordsType = 'all'; _wordsSort = 'recent';   // новое слово сразу видно в списке
+    renderSavedWords();
+    koI.value = ''; ruI.value = '';
+    ownWordInput(); _ownMsg('', '✅ ' + t('own.saved', { ko }));
+    koI.focus();
+  }
+
   function isMyWord(ko) {
     return getMyWords().some(w => w.ko === ko);
   }
@@ -1285,9 +1416,10 @@
     }
     const slot = document.getElementById('saved-words-list');
     if (!slot) return;
+    const addBtn = `<button type="button" class="btn btn-primary btn-block words-add" onclick="openOwnWord()"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${t('own.btn')}</button>`;
     if (!list.length) {
       _wordsSelected.clear();
-      slot.innerHTML = `<div style="font-size:11.5px; color:var(--soft); text-align:center; padding:14px; font-style:italic;">${t('ss.empty')}</div>`;
+      slot.innerHTML = addBtn + `<div style="font-size:11.5px; color:var(--soft); text-align:center; padding:14px; font-style:italic;">${t('ss.empty')}</div>`;
       return;
     }
     // Controls (search + sort) are rendered once here; the list re-renders separately
@@ -1296,7 +1428,7 @@
     list.forEach(w => { tcount[wordTypeOf(w)] = (tcount[wordTypeOf(w)] || 0) + 1; });
     // Базовые три вкладки — всегда; пословицы и фразеологизмы появляются, когда есть записи.
     const typeTabs = ['word', 'grammar', 'phrase'].concat(['proverb', 'idiom'].filter(tp => tcount[tp] > 0 || _wordsType === tp));
-    slot.innerHTML = `
+    slot.innerHTML = addBtn + `
       <div class="words-controls">
         <div class="words-search">
           <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
@@ -1375,6 +1507,7 @@
           ${w.ru || w.translit ? `<div style="font-size:11px; color:var(--soft); margin-top:1px;">${w.translit ? `[${escHtml(trLoc(w))}] · ` : ''}${escHtml(wGloss(w))}</div>` : ''}
         </div>
         <span class="wt-badge wt-${tp}" title="${tm.label}">${tm.emoji}</span>
+        ${_wordEditable(w) ? `<button type="button" class="word-edit" onclick="openOwnWord('${koEsc}')" aria-label="${t('own.edit')}" title="${t('own.edit')}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>` : ''}
         <button onclick="removeMyWord('${koEsc}')" aria-label="${t('ui.018')}" style="background:none; border:none; color:var(--soft); cursor:pointer; font-size:18px; line-height:1; padding:0; flex-shrink:0; width:40px; height:40px; display:flex; align-items:center; justify-content:center; border-radius:10px;">×</button>
       </div>`;
     }).join('');
@@ -4011,7 +4144,9 @@
             const merged = _mergeMyWords(getMyWords(), cloudList);
             value = merged;
             UStore.set('myWords', merged);
-            if (JSON.stringify(merged) !== JSON.stringify(cloudList)) {
+            const sig = _myWordsSig(merged);
+            if (sig !== _myWordsSig(cloudList) && sig !== _myWordsPushed) {
+              _myWordsPushed = sig;
               _skipCloudPush = false;
               pushUserField('myWords', merged);
               _skipCloudPush = true;
@@ -5207,7 +5342,7 @@
   // Версия сборки: держать ВРУЧНУЮ синхронной с ?v= в index.html при каждом деплое
   // (те же 3 места — stylesheet/preload/script). Используется тихим автообновлением
   // ниже — сама загрузка кода по-прежнему идёт через ?v=.
-  const APP_VERSION = '20261228a';
+  const APP_VERSION = '20261228b';
   // Версия отдельного файла = отпечаток его содержимого из index.html (window.KM_V, ставит
   // docs/perf/version.js). Файл не менялся — адрес тот же, браузер берёт его из кэша, а не
   // перекачивает после каждого обновления сайта. Нет отпечатка — версия сайта, как раньше.
