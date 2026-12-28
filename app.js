@@ -1345,7 +1345,7 @@
     } else saveMyWord(ko, canon, krCyr(ko), '🌸', 'own');
     if (orig) { _wordsSelected.delete(orig); m.remove(); renderSavedWords(); toast(t('own.changed', { ko: escHtml(ko) }), 'var(--sage)'); return; }
     _wordsQuery = ''; _wordsType = 'all'; _wordsSort = 'recent';   // новое слово сразу видно в списке
-    renderSavedWords();
+    renderSavedWords(); renderOwnBanner();
     koI.value = ''; ruI.value = '';
     ownWordInput(); _ownMsg('', '✅ ' + t('own.saved', { ko }));
     koI.focus();
@@ -3177,7 +3177,7 @@
     const trSpacing = frontLen <= 8 ? '0.32em' : '0.06em';
     const meanLen = [...String(card.meaning || '')].length;
     const meanSize = meanLen <= 12 ? 32 : meanLen <= 24 ? 26 : meanLen <= 40 ? 21 : 17;
-    const cardH = (frontLen > 14 || meanLen > 40) ? 280 : 240;
+    const cardH = (frontLen > 6 || meanLen > 40) ? 316 : 264;   // внизу место под подсказку «тапни»: раньше она ложилась на кнопки
     flashSetContent(`
       <div style="background:var(--card); border-radius:24px; padding:22px; box-shadow:var(--shadow-md); border:1px solid var(--line);">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px;">
@@ -5342,7 +5342,7 @@
   // Версия сборки: держать ВРУЧНУЮ синхронной с ?v= в index.html при каждом деплое
   // (те же 3 места — stylesheet/preload/script). Используется тихим автообновлением
   // ниже — сама загрузка кода по-прежнему идёт через ?v=.
-  const APP_VERSION = '20261228b';
+  const APP_VERSION = '20261228c';
   // Версия отдельного файла = отпечаток его содержимого из index.html (window.KM_V, ставит
   // docs/perf/version.js). Файл не менялся — адрес тот же, браузер берёт его из кэша, а не
   // перекачивает после каждого обновления сайта. Нет отпечатка — версия сайта, как раньше.
@@ -5500,7 +5500,7 @@
   }
   // Сообщение чата: жалоба. Текст режем до 300 знаков (в базу — минимум нужного для разбора).
   async function reportChatMessage(mid) {
-    const m = _lastChatMsgs && _lastChatMsgs[mid];
+    const m = _chatMsg(mid);
     const me = myUid(); const chatId = _chatCurrentId;
     if (!m || !chatId || !me || me === 'guest' || typeof _db === 'undefined') return false;
     if (m.from === me) return false;
@@ -6299,7 +6299,7 @@
     return `<div class="chat-bubble-text">${linkifyChat(m.text)}</div>`;
   }
   function togetherCardAct(mid, act) {
-    const m = _lastChatMsgs && _lastChatMsgs[mid];
+    const m = _chatMsg(mid);
     if (!m || !m.card) return;
     const c = m.card, me = myUid();
     if (act === 'speak') { try { _koSpeakOne(String(c.ko || ''), {}, () => {}); } catch (_) {} return; }
@@ -6642,6 +6642,15 @@
   let _chatReadMeta = {};          // chats/{id}/meta/read → { uid: lastReadTs }
   let _lastChatMsgs = {};          // last messages snapshot (so reactions/ticks re-render)
   let _chatReplyTo = null;         // { id, text, from, fromName } when replying
+  // «Показать раньше»: окно чата — последние 200 сообщений (_lastChatMsgs), дочитанное сверху — в _chatOlder
+  const CHAT_WINDOW = 200, CHAT_OLDER_PAGE = 100;
+  let _chatOlder = {};             // mid -> message старше окна
+  let _chatOlderSt = '';           // '' — кнопки нет, 'more' — есть что дочитать, 'busy' — грузим, 'start' — дошли до начала
+  let _chatOlderLoad = null;       // загрузчик страницы открытого чата (ставит attachChatListener)
+  function _chatMsg(mid) { return (_lastChatMsgs && _lastChatMsgs[mid]) || _chatOlder[mid] || null; }
+  // Фото в чате (отправляет только Мади): выбранное, но ещё не отправленное — { data, w, h, url }
+  let _chatPhoto = null, _chatPhotoBusy = false;
+  let _chatPhotoDead = new Set();  // адреса, которые не открылись: не дёргаем сеть на каждой перерисовке
   // Telegram-Premium chat FX state
   let _chatSeenKeys = null;        // Set of message keys already painted (null = first paint, no entrance anim)
   let _chatPrevReactions = {};     // mid -> { uid: emoji } from the previous render (for burst diff)
@@ -7081,7 +7090,7 @@
   }
 
   // ── Group chat: send a message to chats/<gid> and bump unread for every member ──
-  async function sendGroupMessage(gid, text, replyTo) {
+  async function sendGroupMessage(gid, text, replyTo, extra) {
     text = (text || '').trim();
     if (!text) return;
     if (text.length > 2000) text = text.slice(0, 2000);
@@ -7100,6 +7109,7 @@
         fromName: replyTo.fromName || ''
       };
     }
+    if (extra && typeof extra === 'object') Object.assign(msg, extra);   // photo:{…} — фото от Мади
     updates[`chats/${gid}/messages/${newRef.key}`] = msg;
     updates[`chats/${gid}/meta/lastMessage`] = text.slice(0, 140);
     updates[`chats/${gid}/meta/lastAt`] = now;
@@ -7109,7 +7119,8 @@
     // Unread counter for every member except me (key = gid, just like DM keys by uid).
     // Чат сообщества — исключение: он может быть очень большим, веерные записи
     // unread по всем участникам не делаем; «новое» считается локально (communityReadAt).
-    let members = (gid === COMMUNITY_GID) ? [] : Object.keys(_chatMembers || {});
+    // _chatMembers — участники ОТКРЫТОГО чата: пока грузилось фото, могли перейти в другой
+    let members = (gid === COMMUNITY_GID || gid !== _chatCurrentId) ? [] : Object.keys(_chatMembers || {});
     if (!members.length && gid !== COMMUNITY_GID) {
       // члены ещё не подгрузились (медленная сеть) — дочитываем напрямую
       try {
@@ -7266,6 +7277,7 @@
     const btn = document.getElementById('chat-emoji-btn');
     if (panel) panel.style.display = 'none';
     if (btn) btn.classList.remove('active');
+    _chatFabLift();
   }
   function toggleEmojiPicker() {
     const panel = document.getElementById('chat-emoji-panel');
@@ -7278,6 +7290,7 @@
     }
     panel.style.display = 'flex';
     if (btn) btn.classList.add('active');
+    _chatFabLift();
   }
   function insertEmoji(em) {
     const inp = document.getElementById('chat-input');
@@ -8638,6 +8651,7 @@
     _chatReadMeta = {};
     _lastChatMsgs = {};
     _chatSeenKeys = null; _chatPrevReactions = {}; _chatTyping = {}; _chatLastRenderedSig = null; // reset FX so history doesn't animate
+    _chatPhoto = null; _chatPhotoBusy = false; _chatPhotoDead = new Set();
     bumpChatActivity(key); // opening a chat surfaces it to the top of the list
     document.getElementById(_popupId(key))?.remove(); // clear any pending banner for this chat
     _kmClearChatNotifs(chatId); // и его уведомления в шторке (веб и APK)
@@ -8688,9 +8702,11 @@
         </div>
         <button type="button" id="chat-scroll-fab" class="chat-scroll-fab" aria-label="${t('ui.107')}"><i class="fa-solid fa-chevron-down"></i></button>
         <div id="chat-reply-preview" class="chat-reply-preview" style="display:none;"></div>
+        <div id="chat-photo-preview" class="chat-reply-preview chat-photo-preview" style="display:none;"></div>
         <div id="chat-emoji-panel" class="chat-emoji-panel" style="display:none;"></div>
         <form class="chat-input-row" id="chat-form">
           <button type="button" id="chat-emoji-btn" class="chat-emoji-btn" aria-label="${t('ui.108')}" onclick="toggleEmojiPicker()"><i class="fa-regular fa-face-smile"></i></button>
+          ${isAdmin() ? `<button type="button" id="chat-photo-btn" class="chat-emoji-btn" aria-label="${t('chat.photoBtn')}" title="${t('chat.photoBtn')}" onclick="chatPhotoPick()"><i class="fa-regular fa-image"></i></button><input type="file" id="chat-photo-file" accept="image/*" hidden onchange="chatPhotoChosen(this)">` : ''}
           <input id="chat-input" class="chat-input" placeholder="${t('ui.109')}" aria-label="${t('ui.110')}" autocomplete="off" maxlength="2000">
           <button type="submit" id="chat-send-btn" class="chat-send-btn" aria-label="${t('ui.111')}"><i class="fa-solid fa-paper-plane"></i></button>
         </form>
@@ -8730,7 +8746,8 @@
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const text = (inp.value || '').trim();
-      if (!text) return;
+      const ph = _chatPhoto;
+      if (!text && !ph) return;
       const replyTo = _chatReplyTo;
       inp.value = '';
       _chatReplyTo = null;
@@ -8739,15 +8756,26 @@
       stopTyping();       // I just sent → clear my "печатает…" flag
       inp.focus();        // keyboard stays up
       btn.disabled = true;
+      let body = text, extra = null;
       try {
-        if (isGroup) await sendGroupMessage(chatId, text, replyTo);
-        else await sendChatMessage(key, title, text, replyTo);
+        if (ph) {
+          _chatPhotoBusy = true; renderChatPhotoPreview();
+          await _chatPhotoUpload(ph, chatId);
+          // text читают и пуш, и список чатов, и старые версии приложения — «📷» в начале понятен везде
+          extra = { photo: Object.assign({ url: ph.url, w: ph.w, h: ph.h }, text ? {} : { nc: 1 }) };
+          body = '📷 ' + (text || t('chat.photo'));
+        }
+        if (isGroup) await sendGroupMessage(chatId, body, replyTo, extra);
+        else await sendChatMessage(key, title, body, replyTo, extra);
+        if (ph && _chatPhoto === ph) _chatPhoto = null;
       } catch (err) {
         console.error('chat send error', err);
-        toast(t('ui.112') + (err.message || err.code || t('s2.errWord')));
-        inp.value = text; // restore so user can retry
-        _chatReplyTo = replyTo; renderReplyPreview();
+        toast(ph ? t('chat.photoFail') : t('ui.112') + (err.message || err.code || t('s2.errWord')));
+        if (!inp.isConnected) return;   // чат уже закрыли
+        if (!inp.value) inp.value = text; // restore so user can retry
+        if (!_chatReplyTo) { _chatReplyTo = replyTo; renderReplyPreview(); }
       } finally {
+        if (ph && inp.isConnected) { _chatPhotoBusy = false; renderChatPhotoPreview(); }
         btn.disabled = false;
         if (document.activeElement !== inp) inp.focus();
       }
@@ -8755,6 +8783,13 @@
     inp.addEventListener('input', signalTyping); // broadcast "печатает…" to the other side
     const body = document.getElementById('chat-body');
     attachChatGestures(body);
+    // Фото не открылось (срок вышел или нет сети): вместо битой картинки — строка текста.
+    // error у <img> не всплывает — ловим на погружении; без пометки в наборе каждая перерисовка дёргала бы адрес снова
+    body.addEventListener('error', e => {
+      const im = e.target;
+      if (!im || im.tagName !== 'IMG' || !im.closest('.chat-photo')) return;
+      _chatPhotoDead.add(im.getAttribute('src')); renderChatMessages(_lastChatMsgs);
+    }, true);
     // Scroll-to-bottom FAB (Telegram): appears once you scroll up to read history.
     const fab = document.getElementById('chat-scroll-fab');
     body.addEventListener('scroll', () => {
@@ -8923,6 +8958,7 @@
     _chatMembers = {};
     _chatGroupMeta = null;
     _chatReplyTo = null;
+    _chatPhoto = null; _chatPhotoBusy = false;
     document.getElementById('chat-page')?.remove();
     document.getElementById('chat-backdrop')?.remove();
     document.getElementById('chat-modal')?.remove();
@@ -9157,6 +9193,7 @@
     bodyEl.addEventListener('pointerup', e => {
       clearLp();
       const dir = swDir;
+      if (lpFired || dir === 'h') bodyEl._noTapAt = Date.now();
       if (dir === 'h') {
         const fire = swArmed, mid = swMid;
         resetSwipe(true);
@@ -9180,7 +9217,7 @@
 
   const CHAT_REACTIONS = ['❤️','😂','😮','😢','👍','🔥'];
   function openMsgMenu(mid) {
-    const m = _lastChatMsgs[mid]; if (!m) return;
+    const m = _chatMsg(mid); if (!m) return;
     const me = myUid();
     const mine = m.from === me;
     const myReact = (m.reactions && m.reactions[me]) || '';
@@ -9194,7 +9231,7 @@
         </div>
         <div class="msg-menu-quote"><b>${escHtml(m.fromName || '')}</b><br>${escHtml((m.text || '').slice(0, 140))}</div>
         <button class="btn btn-ghost btn-block" style="margin-top:10px;" onclick="startReply('${jsStr(mid)}'); this.closest('.modal-bg').remove();"><i class="fa-solid fa-reply"></i> ${t('ui.122')}</button>
-        <button class="btn btn-ghost btn-block" style="margin-top:8px;" onclick="copyChatMessage('${jsStr(mid)}'); this.closest('.modal-bg').remove();"><i class="fa-solid fa-copy"></i> ${t('chat.copy')}</button>
+        ${(_chatPhotoOf(m) && !_chatCaption(m)) ? '' : `<button class="btn btn-ghost btn-block" style="margin-top:8px;" onclick="copyChatMessage('${jsStr(mid)}'); this.closest('.modal-bg').remove();"><i class="fa-solid fa-copy"></i> ${t('chat.copy')}</button>`}
         <button class="btn btn-ghost btn-block" style="margin-top:8px;" onclick="forwardChatMessage('${jsStr(mid)}'); this.closest('.modal-bg').remove();"><i class="fa-solid fa-share"></i> ${t('chat.forward')}</button>
         ${(!mine && m.from && !m.auto && m.type !== 'system') ? `<button class="btn btn-ghost btn-block" style="margin-top:8px;" onclick="reportChatMessage('${jsStr(mid)}'); this.closest('.modal-bg').remove();"><i class="fa-regular fa-flag"></i> ${t('report.msg')}</button>${((_usersDirCache && _usersDirCache[m.from] && _usersDirCache[m.from].isAdmin) || isAdmin()) ? '' : `<button class="btn btn-ghost btn-block" style="margin-top:8px; color:var(--bad-ink); border-color:rgba(179,58,74,.25);" onclick="blockUser('${jsStr(m.from)}','${jsStr(m.fromName || '')}'); this.closest('.modal-bg').remove();"><i class="fa-solid fa-ban"></i> ${t('block.btn')}</button>`}` : ''}
         ${mine ? `<button class="btn btn-ghost btn-block" style="margin-top:8px; color:var(--bad-ink); border-color:rgba(179,58,74,.25);" onclick="deleteChatMessage('${jsStr(mid)}'); this.closest('.modal-bg').remove();"><i class="fa-solid fa-trash"></i> ${t('ui.018')}</button>` : ''}
@@ -9203,7 +9240,7 @@
   }
 
   async function reactMessage(mid, emoji) {
-    const m = _lastChatMsgs[mid]; if (!m || typeof _db === 'undefined') return;
+    const m = _chatMsg(mid); if (!m || typeof _db === 'undefined') return;
     const me = myUid(); const chatId = _chatCurrentId; if (!chatId) return;
     const cur = (m.reactions && m.reactions[me]) || '';
     const ref = _db.ref(`chats/${chatId}/messages/${mid}/reactions/${me}`);
@@ -9213,8 +9250,8 @@
 
   // Копировать текст сообщения (clipboard API с фолбэком на execCommand для старых WebView).
   function copyChatMessage(mid) {
-    const m = _lastChatMsgs[mid]; if (!m) return;
-    const text = m.text || '';
+    const m = _chatMsg(mid); if (!m) return;
+    const text = _chatPhotoOf(m) ? _chatCaption(m) : (m.text || '');
     const done = () => toast(t('chat.copied'), 'var(--sage)');
     const fallback = () => {
       try {
@@ -9233,7 +9270,7 @@
   // Переслать сообщение: лист выбора (сообщество + друзья), затем отправка с пометкой.
   let _forwardMid = null;
   function forwardChatMessage(mid) {
-    const m = _lastChatMsgs[mid]; if (!m) return;
+    const m = _chatMsg(mid); if (!m) return;
     _forwardMid = mid;
     const me = myUid();
     const rows = [`<button class="fwd-row" onclick="doForward('${COMMUNITY_GID}', true)"><span class="fwd-av" style="background:var(--grad-coral); color:#fff;">🌍</span><span class="fwd-name">${t('comm.title')}</span></button>`];
@@ -9257,28 +9294,37 @@
     document.body.appendChild(sheet);
   }
   async function doForward(key, isGroup) {
-    const m = _lastChatMsgs[_forwardMid];
+    const m = _chatMsg(_forwardMid);
     document.querySelectorAll('.modal-bg').forEach(x => x.remove());
     if (!m) return;
     const text = t('chat.fwdPrefix', { name: m.fromName || '' }) + '\n' + (m.text || '');
+    // Само фото пересылает только Мади (правило базы); у учениц уходит текст
+    const ph = (isAdmin() && _bcFbUser()) ? _chatPhotoOf(m) : null;
+    const extra = ph ? { photo: { url: ph.url, w: ph.w, h: ph.h } } : null;
     try {
-      if (isGroup) await sendGroupMessage(key, text);
+      if (isGroup) await sendGroupMessage(key, text, null, extra);
       else {
         const dir = (_usersDirCache && _usersDirCache[key]) || {};
-        await sendChatMessage(key, dir.name || t('common.friendFallback'), text);
+        await sendChatMessage(key, dir.name || t('common.friendFallback'), text, null, extra);
       }
       toast(t('chat.forwarded'), 'var(--sage)');
     } catch (_) { toast(t('ui.126')); }
   }
 
   function startReply(mid) {
-    const m = _lastChatMsgs[mid]; if (!m) return;
+    const m = _chatMsg(mid); if (!m) return;
     _chatReplyTo = { id: mid, text: (m.text || '').slice(0, 200), from: m.from, fromName: m.fromName || '' };
     renderReplyPreview();
     document.getElementById('chat-input')?.focus();
   }
   function cancelReply() { _chatReplyTo = null; renderReplyPreview(); }
-  function renderReplyPreview() {
+  // Круглая «вниз» стоит над полем ввода: поднимаем её на высоту открытых полосок (ответ, фото, эмодзи), иначе закрывает их крестик
+  function _chatFabLift() {
+    const fab = document.getElementById('chat-scroll-fab'); if (!fab) return;
+    fab.style.marginBottom = ['chat-reply-preview', 'chat-photo-preview', 'chat-emoji-panel'].reduce((h, id) => h + (document.getElementById(id)?.offsetHeight || 0), 0) + 'px';
+  }
+  function renderReplyPreview() { _renderReplyPreview(); _chatFabLift(); }
+  function _renderReplyPreview() {
     const bar = document.getElementById('chat-reply-preview');
     if (!bar) return;
     if (!_chatReplyTo) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
@@ -9293,7 +9339,7 @@
   }
 
   async function deleteChatMessage(mid) {
-    const m = _lastChatMsgs[mid]; if (!m) return;
+    const m = _chatMsg(mid); if (!m) return;
     if (m.from !== myUid()) { toast(t('ui.124')); return; }
     const chatId = _chatCurrentId; if (!chatId || typeof _db === 'undefined') return;
     if (!confirm(t('ui.125'))) return;
@@ -9339,8 +9385,10 @@
     // у кого открыт чат. Теперь при открытии приходит окно один раз, а дальше —
     // только сама реплика (~240 байт). Правки (реакции, «изменено») ловит
     // child_changed, удаление — child_removed, поэтому поведение не меняется.
-    const mref = _db.ref(`chats/${chatId}/messages`).limitToLast(200);
+    const mref = _db.ref(`chats/${chatId}/messages`).limitToLast(CHAT_WINDOW);
     _lastChatMsgs = {};
+    _chatOlder = {}; _chatOlderSt = ''; _chatOlderLoad = null;
+    const olderOffs = [];                           // подписки на дочитанные страницы и на сообщения, выпавшие из окна
     let paintTimer = null;
     let initialDone = false;
     const repaint = () => {
@@ -9363,7 +9411,24 @@
       if (initialDone) markReadSoon();
     };
     const onChange = snap => { _lastChatMsgs[snap.key] = snap.val(); repaint(); };
-    const onRemove = snap => { delete _lastChatMsgs[snap.key]; repaint(); };
+    const onRemove = snap => {
+      const k = snap.key, old = _lastChatMsgs[k];
+      delete _lastChatMsgs[k];
+      // Самое старое в окне пропадает и когда его удалили, и когда новое сообщение вытолкнуло его из 200.
+      // Если выше уже дочитана история, вытолкнутое посередине исчезать не должно: держим и следим за ним
+      // отдельно (удалили на самом деле — придёт null, уберём).
+      const oldest = old && !Object.keys(_lastChatMsgs).some(x => x < k);
+      if (oldest && _chatOlderSt) {
+        if (Object.keys(_chatOlder).length || _chatOlderSt === 'busy') {
+          _chatOlder[k] = old;
+          const one = _db.ref(`chats/${chatId}/messages/${k}`);
+          const oneH = s1 => { if (s1.exists()) _chatOlder[k] = s1.val(); else delete _chatOlder[k]; repaint(); };
+          one.on('value', oneH);
+          olderOffs.push(() => one.off('value', oneH));
+        }
+      } else if (oldest && initialDone && Object.keys(_lastChatMsgs).length >= CHAT_WINDOW - 1) _chatOlderSt = 'more';   // чат дорос до 200, пока был открыт
+      repaint();
+    };
     mref.on('child_added', onAdd);
     mref.on('child_changed', onChange);
     mref.on('child_removed', onRemove);
@@ -9371,10 +9436,29 @@
     // полезная нагрузка уже в кэше клиента — лишнего трафика не создаёт.
     // ok=false — чтение не удалось: превью тогда НЕ трогаем (пустое окно ≠ пустой чат)
     const firstDone = (ok) => {
-      initialDone = true; repaint(); markReadSoon();
+      initialDone = true;
+      if (ok === true && !_chatOlderSt && Object.keys(_lastChatMsgs).length >= CHAT_WINDOW) _chatOlderSt = 'more';
+      repaint(); markReadSoon();
       if (ok === true && _chatCurrentId === chatId && Object.keys(_lastChatMsgs).length) { try { _syncChatPreview(chatId, _chatOtherUid, false); } catch (_) {} }
     };
     mref.once('value').then(() => firstDone(true)).catch(() => firstDone(false));
+    // «Показать раньше»: следующие 100 сообщений старше самого раннего из загруженных. Подписка живая —
+    // реакции и удаления в старых сообщениях видны так же, как в окне; прочитанное не отмечаем.
+    _chatOlderLoad = () => {
+      if (_chatOlderSt !== 'more') return;
+      const cur = Object.keys(_lastChatMsgs).concat(Object.keys(_chatOlder)).sort()[0];
+      if (!cur) return;
+      _chatOlderSt = 'busy'; repaint();
+      const pref = _db.ref(`chats/${chatId}/messages`).orderByKey().endBefore(cur).limitToLast(CHAT_OLDER_PAGE);
+      const put = snap => { if (_chatSeenKeys) _chatSeenKeys.add(snap.key); _chatOlder[snap.key] = snap.val(); repaint(); };
+      const del = snap => { delete _chatOlder[snap.key]; repaint(); };
+      const off = () => { pref.off('child_added', put); pref.off('child_changed', put); pref.off('child_removed', del); };
+      let closed = false;
+      olderOffs.push(() => { closed = true; off(); });
+      pref.on('child_added', put); pref.on('child_changed', put); pref.on('child_removed', del);
+      pref.once('value').then(s1 => { if (!closed) { _chatOlderSt = s1.numChildren() < CHAT_OLDER_PAGE ? 'start' : 'more'; repaint(); } })
+        .catch(() => { if (!closed) { off(); _chatOlderSt = 'more'; repaint(); toast(t('chat.olderErr')); } });
+    };
 
     // Отметки прочтения. В личке нужна РОВНО одна цифра — указатель собеседника,
     // а не вся карта. В общем чате карта read весит 22,7 КБ и меняется каждый раз,
@@ -9402,6 +9486,8 @@
       mref.off('child_added', onAdd);
       mref.off('child_changed', onChange);
       mref.off('child_removed', onRemove);
+      olderOffs.forEach(f => { try { f(); } catch (_) {} });
+      _chatOlder = {}; _chatOlderSt = ''; _chatOlderLoad = null;
       if (rref && rh) rref.off('value', rh);
       tref.off('value', th);
       clearInterval(typingTick);
@@ -9465,6 +9551,76 @@
       return `<a href="${href}" target="_blank" rel="noopener" class="chat-link">${u}</a>`;
     });
   }
+  // ── Фото в чате ──
+  const KM_CHAT_PHOTO_LIFE = 8 * 86400000;   // сервер стирает файлы broadcasts/ старше 8 дней (functions/lib/hourly.js)
+  // Поле из базы недоверенное: адрес — только наш broadcasts/, размеры — числа в разумных пределах
+  function _chatPhotoOf(m) {
+    const p = m && m.photo;
+    if (!p || typeof p !== 'object' || !_bcImgOk(p.url)) return null;
+    const n = v => Math.min(9999, Math.max(1, Math.round(Number(v)) || 1));
+    return { url: p.url, w: n(p.w), h: n(p.h), nc: !!p.nc };
+  }
+  function _chatCaption(m) { return (m.photo && m.photo.nc) ? '' : String(m.text || '').replace(/^📷\s*/u, ''); }
+  function _chatPhotoHtml(m, p) {
+    const old = Date.now() - (m.at || 0) > KM_CHAT_PHOTO_LIFE;
+    const cap = _chatCaption(m);
+    const pic = (old || _chatPhotoDead.has(p.url))
+      ? `<div class="chat-photo-gone"><i class="fa-regular fa-image" aria-hidden="true"></i> ${t(old ? 'chat.photoGone' : 'chat.photoBroken')}</div>`
+      : `<button type="button" class="chat-photo" style="aspect-ratio:${Math.min(2.2, Math.max(.62, p.w / p.h)).toFixed(3)}" onclick="chatPhotoOpen(this)" aria-label="${t('chat.photoOpen')}"><img src="${escHtml(p.url)}" alt="" draggable="false"></button>`;
+    return pic + (cap ? `<div class="chat-bubble-text">${linkifyChat(cap)}</div>` : '');
+  }
+  function chatPhotoOpen(btn) {
+    const body = document.getElementById('chat-body'), im = btn.querySelector('img');
+    if (body && Date.now() - (body._noTapAt || 0) < 500) return;   // это был конец свайпа или удержания
+    if (im) openMediaLightbox('image', im.getAttribute('src'));
+  }
+  function chatPhotoPick() {
+    if (_chatPhotoBusy) return;
+    if (!_bcFbUser()) { toast(t('bc.adm.errSession')); return; }   // без входа на сервере база фото не примет
+    document.getElementById('chat-photo-file')?.click();
+  }
+  async function chatPhotoChosen(input) {
+    const file = input && input.files && input.files[0], chatId = _chatCurrentId;
+    try { input.value = ''; } catch (_) {}
+    if (!file || !isAdmin() || _chatPhotoBusy) return;
+    if (!/^image\//i.test(String(file.type || ''))) { toast(t('bc.adm.photoBad')); return; }
+    let ph = null;
+    try {
+      const data = await _bcCompress(file);
+      if (!data || !KM_LOCAL_JPEG_RE.test(data)) { toast(t('bc.adm.photoBig')); return; }
+      const im = new Image(); im.src = data; await im.decode();
+      ph = { data, w: im.naturalWidth, h: im.naturalHeight, url: '' };
+    } catch (_) { toast(t('bc.adm.photoBad')); return; }
+    if (_chatCurrentId !== chatId || !document.getElementById('chat-photo-preview')) return;   // чат уже другой
+    _chatPhoto = ph; renderChatPhotoPreview();
+    document.getElementById('chat-input')?.focus();
+  }
+  function chatPhotoDrop() { if (_chatPhotoBusy) return; _chatPhoto = null; renderChatPhotoPreview(); }
+  function renderChatPhotoPreview() { _renderChatPhotoPreview(); _chatFabLift(); }
+  function _renderChatPhotoPreview() {
+    const bar = document.getElementById('chat-photo-preview'); if (!bar) return;
+    if (!_chatPhoto) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
+    bar.style.display = 'flex';
+    bar.innerHTML = `
+      <img class="cpp-img" src="${escHtml(_chatPhoto.data)}" alt="">
+      <div class="crp-body" role="status"><div class="crp-name">${t('chat.photo')}</div><div class="crp-text">${t(_chatPhotoBusy ? 'chat.photoSending' : 'chat.photoReady')}</div></div>
+      ${_chatPhotoBusy ? '' : `<button type="button" class="crp-x" onclick="chatPhotoDrop()" aria-label="${t('bc.adm.photoRemove')}">×</button>`}`;
+  }
+  // Файл — только в Storage (в базу base64 никогда). Папка broadcasts/: туда пишет только Мади, и сервер
+  // сам удаляет файлы старше 8 дней. Повтор после сбоя второй раз не загружает.
+  async function _chatPhotoUpload(ph, chatId) {
+    if (ph.url) return;
+    const id = 'chat_' + _db.ref(`chats/${chatId}/messages`).push().key;
+    let timer = null;
+    const url = await Promise.race([
+      uploadDataUrlToStorage(ph.data, `broadcasts/${id}.jpg`),
+      new Promise((_, no) => { timer = setTimeout(() => no(new Error('upload timeout')), 60000); })
+    ]).finally(() => clearTimeout(timer));
+    if (!_bcImgOk(url)) throw new Error('bad photo url');
+    ph.url = url;
+  }
+
+  function loadOlderChat() { if (_chatOlderLoad) _chatOlderLoad(); }
   function renderChatMessages(msgs) {
     const body = document.getElementById('chat-body');
     if (!body) return;
@@ -9478,7 +9634,7 @@
     } else {
       otherRead = (_chatOtherUid && _chatReadMeta && _chatReadMeta[_chatOtherUid]) || 0;
     }
-    const entries = Object.entries(msgs).map(([k, v]) => ({ key: k, ...v })).filter(m => !(m.from && isBlocked(m.from))).sort((a, b) => (a.at || 0) - (b.at || 0));
+    const entries = Object.entries(Object.assign({}, _chatOlder, msgs)).map(([k, v]) => ({ key: k, ...v })).filter(m => !(m.from && isBlocked(m.from))).sort((a, b) => (a.at || 0) - (b.at || 0));
     if (!entries.length) {
       body.innerHTML = `<div style="text-align:center;padding:36px 24px;color:var(--soft);font-size:12px;">${t('ui.127')}<br>${t('ui.128')}</div>`;
       _chatSeenKeys = new Set();
@@ -9490,7 +9646,8 @@
     const nearBottom = (body.scrollHeight - body.scrollTop - body.clientHeight) < 90;
     let lastDay = '';
     let prevFrom = '';
-    let html = '';
+    let html = !_chatOlderSt ? '' : _chatOlderSt === 'start' ? `<div class="chat-day-label"><span>${t('chat.olderStart')}</span></div>`
+      : `<button type="button" class="chat-older" onclick="loadOlderChat()"${_chatOlderSt === 'busy' ? ' disabled' : ''}>${t(_chatOlderSt === 'busy' ? 'chat.olderBusy' : 'chat.older')}</button>`;
     for (const m of entries) {
       const d = new Date(m.at || Date.now());
       const dayKey = d.toDateString();
@@ -9534,7 +9691,8 @@
       // Delivery ticks on my own messages (✓ sent / ✓✓ read — visible to both)
       const tick = mine ? `<span class="chat-tick ${otherRead >= (m.at || 0) ? 'read' : ''}">${otherRead >= (m.at || 0) ? '✓✓' : '✓'}</span>` : '';
       // Jumbo: 1–3 emoji only → big, no bubble chrome.
-      const jc = emojiOnlyCount(m.text);
+      const photo = _chatPhotoOf(m);
+      const jc = photo ? 0 : emojiOnlyCount(m.text);
       const jumbo = (jc >= 1 && jc <= 3) ? ` jumbo jumbo-${jc}` : '';
       // Entrance animation only for messages that appeared after the chat was open.
       const isNew = _chatSeenKeys && !_chatSeenKeys.has(m.key);
@@ -9544,7 +9702,7 @@
           <div class="chat-bubble ${mine ? 'mine' : 'theirs'}${jumbo}${enter}" data-mid="${m.key}">
             ${senderHtml}
             ${replyHtml}
-            ${(m.type === 'card' && m.card) ? chatCardHtml(m, mine) : `<div class="chat-bubble-text">${linkifyChat(m.text)}</div>`}
+            ${(m.type === 'card' && m.card) ? chatCardHtml(m, mine) : photo ? _chatPhotoHtml(m, photo) : `<div class="chat-bubble-text">${linkifyChat(m.text)}</div>`}
             <div class="chat-bubble-meta"><span class="chat-bubble-time">${time}</span>${tick}</div>
             ${reactHtml}
           </div>
@@ -9557,8 +9715,21 @@
     const sig = html.replace(/ chat-enter(-mine)?/g, '');
     if (sig === _chatLastRenderedSig) return;
     _chatLastRenderedSig = sig;
+    // Читают историю: верхнее видимое сообщение остаётся на месте, что бы ни добавилось или пропало выше
+    let anchor = null, anchorY = 0;
+    if (!nearBottom && !firstPaint) {
+      const top = body.getBoundingClientRect().top;
+      for (const b of body.querySelectorAll('.chat-bubble[data-mid]')) {
+        const r = b.getBoundingClientRect();
+        if (r.bottom > top) { anchor = b.dataset.mid; anchorY = r.top; break; }
+      }
+    }
     body.innerHTML = html;
     if (nearBottom) body.scrollTop = body.scrollHeight;
+    else if (anchor) {
+      const b = body.querySelector(`.chat-bubble[data-mid="${CSS.escape(anchor)}"]`);
+      if (b) body.scrollTop += b.getBoundingClientRect().top - anchorY;
+    }
     // Reaction burst: animate reactions that appeared since the previous render (either side).
     const curReactions = {};
     for (const m of entries) {
@@ -49742,7 +49913,25 @@
       </div>`;
   }
 
+  // Лёгкая плашка о новой функции «своё слово»: до 20.01.2027, пока не закрыла крестиком и не добавила первое слово
+  const OWN_BAN_UNTIL = Date.parse('2027-01-20T00:00:00Z');
+  function renderOwnBanner() {
+    const slot = document.getElementById('own-words-slot'); if (!slot) return;
+    const show = Date.now() < OWN_BAN_UNTIL && !isGuestish() && !isAdmin() && !UStore.get('ownBanHide', 0) && !getMyWords().some(w => w.source === 'own');
+    slot.innerHTML = !show ? '' : `
+      <div class="ios-inst-banner">
+        <button type="button" class="ios-inst-main" onclick="ownBannerGo()">
+          <span class="ios-inst-ico" aria-hidden="true">✏️</span>
+          <span class="ios-inst-tx"><span class="ios-inst-t">${t('own.banT')}</span><span class="ios-inst-s">${t('own.banS')}</span></span>
+        </button>
+        <button type="button" class="ios-inst-x" onclick="ownBannerHide()" aria-label="${t('own.close')}">×</button>
+      </div>`;
+  }
+  function ownBannerGo() { switchScreen('words'); openOwnWord(); }
+  function ownBannerHide() { UStore.set('ownBanHide', 1); renderOwnBanner(); }
+
   function renderBearGuide() {
+    try { renderOwnBanner(); } catch (e) { console.warn('[own-ban]', e); }
     const slot = document.getElementById('bear-guide-slot');
     if (!slot) return;
     let s = null;

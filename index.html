@@ -91,11 +91,11 @@
      вводят анимации из styles.css, поэтому без «мигания»; логотип не трогаем (fanUnfurl). -->
 <style>#intro{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;background:radial-gradient(120% 90% at 50% 35%,#FFFCF8 0%,#FFF4F0 38%,#FBE8EA 78%,#F2D5DA 100%)}#intro>.intro-tagline,#intro>.intro-subline,#intro>.intro-cta{opacity:0}</style>
 
-<link rel="stylesheet" href="styles.css?v=722b1cf33b">
+<link rel="stylesheet" href="styles.css?v=ad9fb49b2f">
 
 <!-- Предзагрузка тяжёлого JS: скачивание стартует сразу, параллельно с CSS/шрифтами -->
 <link rel="preload" href="assets/textbook/textbook-data.js?v=1078521831" as="script">
-<link rel="preload" href="app.js?v=15e0d1ef00" as="script">
+<link rel="preload" href="app.js?v=60c5751556" as="script">
 </head>
 
 <body>
@@ -227,6 +227,9 @@
 
     <!-- iPhone в Safari: плашка «Установи на экран Домой» (dynamic; пусто на всех остальных устройствах) -->
     <div id="ios-install-slot" style="padding: 0 20px;"></div>
+
+    <!-- «Добавляй свои слова»: лёгкая плашка о новой функции (dynamic) -->
+    <div id="own-words-slot" style="padding: 0 20px;"></div>
 
     <!-- Continue last game (dynamic; hidden when nothing to resume) -->
     <div id="continue-slot" style="padding: 0 20px 4px;"></div>
@@ -1355,10 +1358,10 @@
 <script>window.KM_V = {"assets/topik/exams-data.js":"41b7118c4c","assets/i18n/dc-en.js":"550107205e","assets/i18n/dc-uz.js":"2b43693d06","assets/i18n/dc-kk.js":"d4dd663aee"};</script>
 <script src="assets/textbook/textbook-data.js?v=1078521831"></script>
 <script src="assets/komdori/komdori.js?v=e233334a8b"></script>
-<script src="assets/i18n/ui.js?v=fe14b299ca"></script>
-<script src="assets/i18n/ui-kk.js?v=4cb6b22dd0"></script>
+<script src="assets/i18n/ui.js?v=cdedb99250"></script>
+<script src="assets/i18n/ui-kk.js?v=2dc80797cb"></script>
 <script src="assets/data/reference.js?v=a3533af040"></script>
-<script src="app.js?v=15e0d1ef00"></script>
+<script src="app.js?v=60c5751556"></script>
 
 </body>
 </html>

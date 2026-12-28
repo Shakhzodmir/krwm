@@ -1207,7 +1207,25 @@
   .crp-body { flex: 1; min-width: 0; }
   .crp-name { font-size: 11px; font-weight: 700; color: var(--coral); }
   .crp-text { font-size: 11.5px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .crp-x { background: none; border: none; font-size: 20px; color: var(--soft); cursor: pointer; line-height: 1; padding: 2px 6px; flex-shrink: 0; }
+  .crp-x { background: none; border: none; font-size: 20px; color: var(--soft); cursor: pointer; line-height: 1; padding: 0; width: 36px; height: 36px; margin: -4px -6px -4px 0; flex-shrink: 0; }
+
+  /* «Показать раньше» и фото в сообщениях */
+  .chat-older {
+    align-self: center; flex-shrink: 0; min-height: 36px; margin: 2px 0 6px; padding: 8px 18px;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--berry);
+    font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    transition: background var(--t-fast) var(--ease-out);
+  }
+  .chat-older:hover { background: var(--blush); }
+  .chat-older:disabled { color: var(--soft); cursor: default; background: var(--card); }
+  .chat-photo {
+    display: block; width: 260px; max-width: 100%; margin: 0 0 4px; padding: 0; border: none; border-radius: 12px;
+    overflow: hidden; background: rgba(var(--ink-rgb),.08); cursor: zoom-in;
+  }
+  .chat-photo img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
+  .chat-photo:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+  .chat-photo-gone { margin-bottom: 4px; font-size: 12.5px; font-style: italic; }
+  .cpp-img { width: 48px; height: 48px; flex-shrink: 0; border-radius: 10px; object-fit: cover; }
 
   /* Long-press message menu */
   .msg-react-row { display: flex; justify-content: space-around; gap: 6px; }
@@ -1913,6 +1931,7 @@
   .chat-input { font-size: 16px; }
   .chat-input {
     flex: 1;
+    min-width: 0;
     background: var(--paper);
     border: 1px solid var(--line);
     border-radius: 999px;
@@ -3082,7 +3101,7 @@ body.calm-motion .talk-wave i { height: 10px; }
     backface-visibility: hidden; -webkit-backface-visibility: hidden;
     border-radius: 24px;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 24px;
+    padding: 16px 24px 34px;
   }
   .flashcard-front { background: var(--grad-cream); border: 1px solid var(--line); }
   .flashcard-back  { background: linear-gradient(160deg, var(--berry), var(--ink)); color: white; transform: rotateY(180deg); }
@@ -11128,7 +11147,7 @@ html.km-land #flash-modal .game-page-card > div:has(> #fc) > div[style*="repeat(
 }
 html.km-land #flash-modal .game-page-card > div:has(> #fc) > div[style*="repeat(4, 1fr)"] > .btn > span { font-size: 11px !important; line-height: 1.15; text-align: center; }
 /* лицо карточки: эмодзи и слово чуть мельче, подсказка «тапни» не налезает на кнопки */
-html.km-land #flash-modal #fc .flashcard-face { padding-top: 10px; padding-bottom: 22px; }
+html.km-land #flash-modal #fc .flashcard-face { padding-top: 6px; padding-bottom: 26px; }
 html.km-land #flash-modal #fc .flashcard-face > div:first-child { line-height: 1.15; }
 html.km-land #flash-modal #fc .flashcard-face > div[style*="color:var(--coral)"] { font-size: 13px; line-height: 1.35; }
 html.km-land #flash-modal #fc .flashcard-face > div[style*="margin-top:14px"] { margin-top: 10px !important; }
